@@ -1,6 +1,44 @@
 {
   open Parser
 
+  (*Fonction qui convertit une chaine de caractère en chaine de caractère miniscule puis renvoie *)
+  let reconnaitre_identifiant s = match String.lowercase_ascii s with
+  | "if" -> If
+  | "then" -> Then
+  | "else" -> Else
+  | "elsif" -> Elsif
+  | "begin" -> Begin
+  | "end" -> End
+  | "case" -> Case
+  | "when" -> When
+  | "others" -> Others
+  | "procedure" -> Procedure
+  | "function" -> Function
+  | "return" -> Return
+  | "while" -> While
+  | "loop" -> Loop
+  | "for" -> For
+  | "reverse" -> Reverse
+  | "renames" -> Renames
+  | "null" -> Null
+  | "goto" -> Goto
+  | "exit" -> Exit
+  | "range" -> Range
+  | "constant" -> Constant
+  | "type" -> Type
+  | "is" -> Is
+  | "subtype" -> Subtype
+  | "in" -> In
+  | "out" -> Out
+  | "mod" -> Mod
+  | "rem" -> Rem
+  | "and" -> And
+  | "or" -> Or
+  | "xor" -> Xor
+  | "not" -> Not
+  | "abs" -> Abs
+  | id -> Id id
+
   let valeur_chiffre c = match c with
   | '0' .. '9' -> Char.code c - Char.code '0'
   | 'a' .. 'f' -> Char.code c - Char.code 'a' + 10
@@ -24,6 +62,13 @@
     else acc * b + valeur_chiffre c)
     0 s
 
+  (*Convertis la partie entiere d'une chaine s en float*)
+  let convertir_entier_base_en_float b s = let bf = float_of_int b in
+  String.fold_left (fun acc c ->
+      if c = '_' then acc
+      else acc *. bf +. float_of_int (valeur_chiffre c))
+    0. s
+
   (*Convertis la chaine s en un entier de base 10*)
   let convertir_en_int s = convertir_entier_base 10 s
 
@@ -36,7 +81,7 @@
     result * pow b (valeur_exposant exposant)
 
   (*Convertis une suite de chiffre en flottant en base 10*)
-  let convertir_en_flottant10 b partie_entiere partie_decimale exposant = let result = float_of_int (convertir_entier_base b partie_entiere) in
+  let convertir_en_flottant10 b partie_entiere partie_decimale exposant = let result = convertir_entier_base_en_float b partie_entiere in
     let bf = float_of_int b in
     let result = match partie_decimale with
     | None -> result
@@ -45,7 +90,6 @@
         else (acc +. float_of_int (valeur_chiffre c) *. p, p /. bf))
       (result, 1. /. bf) pd in r
     in result *. (bf ** float_of_int (valeur_exposant exposant))
-
 
   (*Renvoie true si la suite de chiffre représente un nombre flottant et faux sinon*)
   let est_flottant partie_decimale exposant =
@@ -85,34 +129,6 @@ let suite_de_chiffres_etendus = chiffre_etendu (chiffre_etendu | '_' chiffre_ete
 let constante_avec_base = suite_de_chiffres '#' suite_de_chiffres_etendus ('.' suite_de_chiffres_etendus)? '#' exposant?
 
 rule  decoupe = parse
-(* Mots-clés *)
-| "if"        { If }
-| "then"      { Then }
-| "else"      { Else }
-| "elsif"     { Elsif }
-| "begin"     { Begin }
-| "end"       { End }
-| "case"      { Case }
-| "when"      { When }
-| "others"    { Others }
-| "procedure" { Procedure }
-| "function"  { Function }
-| "return"    { Return }
-| "while"     { While }
-| "loop"      { Loop }
-| "renames"   { Renames}
-| "null"      { Null }
-| "goto"      { Goto }
-| "exit"      { Exit }
-| "Boolean"   { Boolean }
-| "Integer"   { Integer }
-| "range"     { Range }
-| "constant"  { Constant }
-| "type"      { Type }
-| "is"        { Is }
-| "subtype"   { Subtype }
-| "in"        { In }
-| "out"       { Out }
 
 (* Opérateurs *)
 | ":=" { Affect }
@@ -127,14 +143,6 @@ rule  decoupe = parse
 | "*"  { Fois }
 | "/"  { Div }
 | "**" { Pow }
-| "mod" { Mod }
-| "rem" { Rem }
-| "and" { And }
-| "or" { Or }
-| "xor" { Xor }
-| "not" { Not }
-| "and then" { AndThen }
-| "or else" { OrElse }
 
 (* Séparateurs *)
 | '('  { PG }
@@ -147,6 +155,7 @@ rule  decoupe = parse
 | "<<" { DCG }
 | ">>" { DCD }
 | "=>" { Fleche }
+| '|'  { Barre }
 
 (* Espaces et commentaires *)
 | espace { decoupe lexbuf }
@@ -160,7 +169,15 @@ rule  decoupe = parse
   '#' (exposant as exp)?
   { decoupe_nombre (convertir_en_int b) partie_entiere partie_decimale exp }
 | '"' (constante_chaine as s) '"' { let ls = String.split_all "\"\"" s in let s = String.concat "\"" ls in StringCte s}
-| identifiant { Id (Lexing.lexeme lexbuf) }
+
+(*Identifiants et mots-clés*)
+| identifiant as s { reconnaitre_identifiant s }
 
 | eof { EOF }
-| _ { failwith ("Caractere inattendu : " ^ Lexing.lexeme lexbuf) }
+| _ { let pos = Lexing.lexeme_start_p lexbuf in
+    failwith ( Printf.sprintf 
+      "Erreur lexicale ligne %d, colonne %d : caractere inattendu %S"
+      pos.pos_lnum
+      (pos.pos_cnum - pos.pos_bol + 1)
+      (Lexing.lexeme lexbuf)
+    )}
