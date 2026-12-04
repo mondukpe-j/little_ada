@@ -15,9 +15,19 @@ let () =
     (* Affichage des constantes du programme *)
     Print_consts.print_consts ast;
     (* Vérification du respect des modes, des types et de la portée des variables *)
-    if not (Check_modes.check_modes ast) || not (Check_scope.check_scope ast) || not (Check_scope.check_types ast) then
+    if not (Check_modes.check_modes ast) then begin
+      print_string "Erreur : constante redéfinie";
+      exit 1
+    end;
+    if not (Check_scope.check_scope ast) then begin
+      print_string "Erreur de portée";
       exit 1;
-      
+    end;
+    if not (Check_types.check_types ast) then begin
+      print_string "Erreur de type";
+      exit 1;
+    end;
+
     exit 0
   with
   | Failure msg ->
