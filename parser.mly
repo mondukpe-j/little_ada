@@ -45,22 +45,6 @@
 /* Fin de fichier */
 %token EOF
 
-/* ========================================= */
-/* Priorités et associativités des opérateurs */
-/* De la priorité la plus faible à la forte  */
-/* ========================================= */
-
-/* Opérateurs logiques */
-%nonassoc And Or Xor
-/* Opérateurs de comparaison */
-%nonassoc EQ NEQ LE GE LT GT
-/* Opérateurs additifs et moins unaire */
-%left Plus Moins
-/* Opérateurs multiplicatifs */
-%left Fois Div Mod Rem
-/* Puissance et opérateurs unaires */
-%nonassoc Pow Not Abs UMoins
-
 %start s
 %type <Ast.file> s
 %type <Ast.specification> signature specification
@@ -177,35 +161,48 @@ type:
 | identifiant Range expression DPoint expression { TypeRange ($1, $3, $5) }
 
 expression:
-| identifiant { Ident $1 }
-| IntCte { Constante (Entier $1) }
-| FloatCte { Constante (Flottant $1) }
-| StringCte { Constante (Chaine $1) }
-| identifiant PG exp_list PD { CastorCall ($1, $3) }
-| PG expression PD { $2 }
-/* Opérateurs binaires */
-| expression Plus expression { BinOp ($1, Plus, $3) }
-| expression Moins expression { BinOp ($1, Moins, $3) }
-| expression Fois expression { BinOp ($1, Mult, $3) }
-| expression Div expression { BinOp ($1, Div, $3) }
-| expression Pow expression { BinOp ($1, Puissance, $3) }
-| expression Mod expression { BinOp ($1, Mod, $3) }
-| expression Rem expression { BinOp ($1, Rem, $3) }
-| expression EQ expression { BinOp ($1, Egal, $3) }
-| expression NEQ expression { BinOp ($1, Diff, $3) }
-| expression LE expression { BinOp ($1, InfEgal, $3) }
-| expression GE expression { BinOp ($1, SupEgal, $3) }
-| expression LT expression { BinOp ($1, Inf, $3) }
-| expression GT expression { BinOp ($1, Sup, $3) }
-| expression And expression { BinOp ($1, And, $3) }
-| expression Or expression { BinOp ($1, Or, $3) }
-| expression Xor expression { BinOp ($1, Xor, $3) }
-| expression And Then expression %prec And { BinOp ($1, AndThen, $4) }
-| expression Or Else expression %prec Or { BinOp ($1, OrElse, $4) }
-/* Opérateurs unaires */
-| Moins expression %prec UMoins { UnaOp (Neg, $2) }
-| Not expression { UnaOp (Not, $2) }
-| Abs expression { UnaOp (Abs, $2) }
+  | exp_rel { $1 }
+  | exp_rel And exp_rel { BinOp ($1, And, $3) }
+  | exp_rel Or exp_rel { BinOp ($1, Or, $3) }
+  | exp_rel Xor exp_rel { BinOp ($1, Xor, $3) }
+  | exp_rel And Then exp_rel { BinOp ($1, AndThen, $4) }
+  | exp_rel Or Else exp_rel { BinOp ($1, OrElse, $4) }
+
+exp_rel:
+  | exp_add { $1 }
+  | exp_add EQ exp_add { BinOp ($1, Egal, $3) }
+  | exp_add NEQ exp_add { BinOp ($1, Diff, $3) }
+  | exp_add LE exp_add { BinOp ($1, InfEgal, $3) }
+  | exp_add GE exp_add { BinOp ($1, SupEgal, $3) }
+  | exp_add LT exp_add { BinOp ($1, Inf, $3) }
+  | exp_add GT exp_add { BinOp ($1, Sup, $3) }
+
+exp_add:
+  | exp_mult { $1 }
+  | exp_add Plus exp_mult { BinOp ($1, Plus, $3) }
+  | exp_add Moins exp_mult { BinOp ($1, Moins, $3) }
+
+exp_mult:
+  | exp_pow { $1 }
+  | exp_mult Fois exp_pow { BinOp ($1, Mult, $3) }
+  | exp_mult Div exp_pow { BinOp ($1, Div, $3) }
+  | exp_mult Mod exp_pow { BinOp ($1, Mod, $3) }
+  | exp_mult Rem exp_pow { BinOp ($1, Rem, $3) }
+
+exp_pow:
+  | exp_atome { $1 }
+  | exp_atome Pow exp_atome { BinOp ($1, Puissance, $3) }
+  | Moins exp_atome { UnaOp (Neg, $2) }
+  | Not exp_atome { UnaOp (Not, $2) }
+  | Abs exp_atome { UnaOp (Abs, $2) }
+
+exp_atome:
+  | identifiant { Ident $1 }
+  | IntCte { Constante (Entier $1) }
+  | FloatCte { Constante (Flottant $1) }
+  | StringCte { Constante (Chaine $1) }
+  | identifiant PG exp_list PD { CastorCall ($1, $3) }
+  | PG expression PD { $2 }
 
 dec_list:
 | declaration dec_list { $1 :: $2 }
