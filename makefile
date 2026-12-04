@@ -40,8 +40,8 @@ parser.cmi: parser.mli ast.cmo
 print_consts.cmi: print_consts.mli ast.cmo
 	$(OCAMLC) -c print_consts.mli
 
-check_mode.cmi: check_mode.mli ast.cmo
-	$(OCAMLC) -c check_mode.mli
+check_modes.cmi: check_modes.mli ast.cmo
+	$(OCAMLC) -c check_modes.mli
 
 check_scope.cmi: check_scope.mli ast.cmo environnement.cmo
 	$(OCAMLC) -c check_scope.mli
@@ -65,7 +65,7 @@ lexer.cmo: lexer.ml parser.cmi
 print_consts.cmo: print_consts.ml print_consts.cmi ast.cmo
 	$(OCAMLC) -c print_consts.ml
 
-check_modes.cmo: check_modes.ml check_mode.cmi ast.cmo
+check_modes.cmo: check_modes.ml check_modes.cmi ast.cmo
 	$(OCAMLC) -c check_modes.ml
 
 check_scope.cmo: check_scope.ml check_scope.cmi ast.cmo environnement.cmo

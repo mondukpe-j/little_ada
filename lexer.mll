@@ -168,7 +168,18 @@ rule  decoupe = parse
 | (suite_de_chiffres as b) '#' (suite_de_chiffres_etendus as partie_entiere) ('.' (suite_de_chiffres_etendus as partie_decimale))? 
   '#' (exposant as exp)?
   { decoupe_nombre (convertir_en_int b) partie_entiere partie_decimale exp }
-| '"' (constante_chaine as s) '"' { let ls = String.split_all "\"\"" s in let s = String.concat "\"" ls in StringCte s}
+| '"' (constante_chaine as s) '"' {
+    let buf = Buffer.create (String.length s) in let len = String.length s in
+    let rec aux i = if i >= len then ()
+      else if i + 1 < len && s.[i] = '"' && s.[i + 1] = '"' then begin
+        Buffer.add_char buf '"'; 
+        aux (i + 2)
+      end else begin
+        Buffer.add_char buf s.[i];
+        aux (i + 1)
+      end
+    in aux 0; StringCte (Buffer.contents buf)
+  }
 
 (*Identifiants et mots-clés*)
 | identifiant as s { reconnaitre_identifiant s }
