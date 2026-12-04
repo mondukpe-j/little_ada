@@ -3,3 +3,8 @@
 *.cmx
 *.o
 _build/
+
+# executables de test et sauvegardes locales
+test_env
+*_avant_*.ml
+.vscode/
