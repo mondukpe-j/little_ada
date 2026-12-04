@@ -215,7 +215,7 @@ let rec check_declaration = fun env -> fun decl ->
         (bornes_valid, add_ligne env (id, Type (TypeIdent [id])))
     | DStype (id, t) ->
         (* subtype S is t : t doit exister, puis S est ajouté *)
-        (check_type env t, add_ligne env (id, SousType))
+        (check_type env t, add_ligne env (id, SousType t))
     | DRenommage (ids, t, cible) ->
         (* r : T renames cible : r reçoit le genre de ce qu'il renomme,
            ainsi les vérifications traitent r exactement comme cible *)

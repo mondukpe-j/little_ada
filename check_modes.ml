@@ -166,7 +166,7 @@ let rec check_declaration = fun env -> fun decl ->
     | Dtype (id, e1, e2) ->
         (check_expression env e1 && check_expression env e2,
          add_ligne env (id, Type (TypeIdent [id])))
-    | DStype (id, t) -> (check_type env t, add_ligne env (id, SousType))
+    | DStype (id, t) -> (check_type env t, add_ligne env (id, SousType t))
     | DRenommage (ids, t, cible) ->
         (* r reçoit le genre de sa cible : renommer une constante donne une
            constante, que l'on ne pourra donc pas affecter par r *)

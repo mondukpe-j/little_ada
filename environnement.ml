@@ -34,7 +34,9 @@ type genre =
     | Fonction of parametre list * quaIdentifiant
     | Procedure of parametre list
     | Parametre of mode * quaIdentifiant
-    | SousType
+    (* subtype S is t : on garde t, check_types en a besoin pour savoir de
+       quel type S est issu (et avec quelles bornes) *)
+    | SousType of type_
     | Etiquette
     | Boucle
     
