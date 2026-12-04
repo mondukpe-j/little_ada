@@ -15,7 +15,7 @@ OBJS = ast.cmo \
        print_consts.cmo \
        check_modes.cmo \
        check_scope.cmo \
-       check_type.cmo \
+       check_types.cmo \
        main.cmo
 
 # Cible par défaut (lancée avec `make`)
@@ -46,8 +46,8 @@ check_modes.cmi: check_modes.mli ast.cmo
 check_scope.cmi: check_scope.mli ast.cmo environnement.cmo
 	$(OCAMLC) -c check_scope.mli
 
-check_type.cmi: check_type.mli ast.cmo environnement.cmo
-	$(OCAMLC) -c check_type.mli
+check_types.cmi: check_types.mli ast.cmo environnement.cmo
+	$(OCAMLC) -c check_types.mli
 
 # Compilation des implémentations (.ml -> .cmo)
 ast.cmo: ast.ml
@@ -71,10 +71,10 @@ check_modes.cmo: check_modes.ml check_modes.cmi ast.cmo
 check_scope.cmo: check_scope.ml check_scope.cmi ast.cmo environnement.cmo
 	$(OCAMLC) -c check_scope.ml
 
-check_type.cmo: check_type.ml check_type.cmi ast.cmo environnement.cmo
-	$(OCAMLC) -c check_type.ml
+check_types.cmo: check_types.ml check_types.cmi ast.cmo environnement.cmo
+	$(OCAMLC) -c check_types.ml
 
-main.cmo: main.ml ast.cmo parser.cmo lexer.cmo print_consts.cmo check_modes.cmo check_scope.cmo check_type.cmo
+main.cmo: main.ml ast.cmo parser.cmo lexer.cmo print_consts.cmo check_modes.cmo check_scope.cmo check_types.cmo
 	$(OCAMLC) -c main.ml
 
 # Nettoyage des fichiers générés

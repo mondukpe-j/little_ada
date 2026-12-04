@@ -10,17 +10,17 @@ let () =
   let ic = open_in filename in let lexbuf = Lexing.from_channel ic in
   try
     (* Lancement du parser *)
-    let ast = Parser.file Lexer.token lexbuf in close_in ic;
+    let ast = Parser.s Lexer.decoupe lexbuf in close_in ic;
     
     (* Affichage des constantes du programme *)
     Print_consts.print_consts ast;
     (* Vérification du respect des modes, des types et de la portée des variables *)
-    if not (Check_modes.check_modes ast) || not (Check_scope.check_scope ast) || not (Check_scope.check_scope ast) then
+    if not (Check_modes.check_modes ast) || not (Check_scope.check_scope ast) || not (Check_scope.check_types ast) then
       exit 1;
       
     exit 0
   with
-  | Lexer.Error msg ->
+  | Failure msg ->
       close_in ic;
       Printf.eprintf "Erreur lexicale : %s\n" msg;
       exit 1
