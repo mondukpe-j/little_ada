@@ -27,7 +27,7 @@ run_test() {
     echo "Test #$total | Fichier : $file"
 
     # Lancement du programme (on redirige la sortie standard/erreur vers /dev/null
-    # pour garder l'affichage propre ; retire "> /dev/null 2>&1" si tu veux voir les logs du compilateur)
+    # pour garder l'affichage propre ; retirer "> /dev/null 2>&1" pour voir les logs du programme)
     "$PROG" "$file" # > /dev/null 2>&1
     local status=$?
 
