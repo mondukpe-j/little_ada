@@ -30,8 +30,9 @@ open Environnement
          and or xor not   des Boolean
          - abs            un nombre
     6. Les avertissements de domaine : on ne les donne que quand tout est
-       écrit en dur (X : Integer range 0..10 := 20, ou range 10..1).
-       Ce ne sont pas des erreurs.
+       écrit en dur, avec des nombres et des opérations
+       (X : Integer range 0..10 := 20, C : Integer range 4..5 := 10 - 4,
+       ou range 10..1). Ce ne sont pas des erreurs.
     7. Les conditions doivent être des Boolean, return doit renvoyer le
        bon type, les arguments doivent avoir le type des paramètres, et
        les choix d'un case le type de l'expression testée.
@@ -162,11 +163,39 @@ let type_de_type = fun env -> fun t -> racine env (nom_du_type t)
     3. Les avertissements de domaine
 *)
 
-(* Un littéral entier, éventuellement précédé d'un moins *)
-let valeur_litterale = fun e ->
+(* a ** b pour des entiers, avec b >= 0 *)
+let rec puissance = fun a -> fun b ->
+    if b = 0 then 1 else a * puissance a (b - 1)
+
+(* 
+fonction qui  a ete  modifiée  suite un a  test , le range.ADA , 
+on  ne calculait  pas  les expressions faites   de  literraux  donc  corrigé
+maintenant : La valeur d'une expression écrite seulement avec des nombres entiers
+   et des opérations : 10 - 4 donne Some 6, 2 ** 7 donne Some 128.
+   Dès qu'il y a un nom, un appel ou une division par 0, on ne sait pas
+   calculer : None, et on ne dira rien. *)
+let rec valeur_litterale = fun e ->
     match e with
     | Constante (Entier n) -> Some n
-    | UnaOp (Neg, Constante (Entier n)) -> Some (-n)
+    | UnaOp (Neg, e1) -> Option.map (fun v -> - v) (valeur_litterale e1)
+    | UnaOp (Abs, e1) -> Option.map abs (valeur_litterale e1)
+    | BinOp (e1, op, e2) ->
+        (match valeur_litterale e1, valeur_litterale e2 with
+         | Some a, Some b ->
+             (match op with
+              | Plus -> Some (a + b)
+              | Moins -> Some (a - b)
+              | Mult -> Some (a * b)
+              | Div when b <> 0 -> Some (a / b)
+              (* rem garde le signe de a, comme le mod d'OCaml *)
+              | Rem when b <> 0 -> Some (a mod b)
+              (* mod d'Ada : le résultat a le signe de b *)
+              | Mod when b <> 0 ->
+                  let r = a mod b in
+                  if r <> 0 && (r < 0) <> (b < 0) then Some (r + b) else Some r
+              | Puissance when b >= 0 -> Some (puissance a b)
+              | _ -> None)
+         | _ -> None)
     | _ -> None
 
 (* Les bornes d'un type, quand il en a *)
@@ -198,6 +227,23 @@ let avertir_domaine = fun bornes -> fun e ->
          | Some va, Some vb, Some v when v < va || v > vb ->
              avertissement (Printf.sprintf "la valeur %d est hors du domaine %d..%d" v va vb)
          | _ -> ())
+
+(*
+toujours un  complement  par rapport  à  rang.ada  qui  n'avait pas passsé
+A := B : on ne connaît pas la valeur de B, mais on connaît son domaine.
+   Si les deux domaines n'ont aucune valeur en commun, l'affectation
+   échouera forcément à l'exécution -> avertissement *)
+let avertir_domaines = fun bornes_cible -> fun bornes_source -> fun (nom : quaIdentifiant) ->
+    match bornes_cible, bornes_source with
+    | Some (a, b), Some (c, d) ->
+        (match valeur_litterale a, valeur_litterale b, valeur_litterale c, valeur_litterale d with
+         | Some bas_a, Some haut_a, Some bas_b, Some haut_b
+           when haut_b < bas_a || bas_b > haut_a ->
+             avertissement (Printf.sprintf
+                 "aucune valeur de %s (%d..%d) ne rentre dans le domaine %d..%d"
+                 (nom_en_texte nom) bas_b haut_b bas_a haut_a)
+         | _ -> ())
+    | _ -> ()
 
 (*
     4. Les expressions
@@ -345,6 +391,14 @@ let bornes_du_nom = fun env -> fun id ->
     | Some (Parametre (_, q)) -> bornes_nom env q
     | _ -> None
 
+(* Les deux avertissements possibles quand on met e dans une variable :
+   une valeur calculable (X := 20), ou un nom avec son domaine (X := Y) *)
+let avertir_affectation = fun env -> fun bornes_cible -> fun e ->
+    avertir_domaine bornes_cible e;
+    match e with
+    | Ident y -> avertir_domaines bornes_cible (bornes_du_nom env y) y
+    | _ -> ()
+
 (* Comme dans check_scope : une boucle nommée ouvre un niveau avec son nom *)
 let env_de_boucle = fun env -> fun (nom : identifiant option) ->
     match nom with
@@ -360,7 +414,7 @@ let rec check_instruction = fun env -> fun retour -> fun (_, instr) ->
     (* x := e : e doit avoir le type de x *)
     | Affect (id, e) ->
         let (ok, t_cible) = type_du_nom env id in
-        avertir_domaine (bornes_du_nom env id) e;
+        avertir_affectation env (bornes_du_nom env id) e;
         ok && check_attendu env t_cible e
     (* appel de procédure : les arguments doivent avoir le type des paramètres *)
     | ProcCall (id, args) ->
@@ -471,7 +525,7 @@ let rec check_declaration = fun env -> fun decl ->
         let attendu = if ok_t then snd (type_de_type env t) else TInconnu in
         let ok_e = (match e_opt with
             | None -> true
-            | Some e -> avertir_domaine (bornes_type env t) e; check_attendu env attendu e) in
+            | Some e -> avertir_affectation env (bornes_type env t) e; check_attendu env attendu e) in
         let genre = if is_const then Constant (Some t) else Variable (Some t) in
         (ok_t && ok_e, ajouter_noms env ids genre)
     | DObjet (ids, _, None, Some e) ->
