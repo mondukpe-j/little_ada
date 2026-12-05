@@ -1,0 +1,302 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=2.2cm]{geometry}
+\usepackage[french]{babel}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{primary}{HTML}{1B365D}
+\definecolor{secondary}{HTML}{2B6CB0}
+\definecolor{lightbg}{HTML}{F4F6F9}
+\definecolor{bordergray}{HTML}{CBD5E1}
+\definecolor{codekw}{HTML}{1E40AF}
+\definecolor{codecom}{HTML}{475569}
+\definecolor{codestr}{HTML}{0F766E}
+
+\lstdefinelanguage{OCaml}{
+  keywords={type, of, let, rec, in, match, with, fun, function, if, then, else, begin, end, and, open, try, true, false, when},
+  sensitive=true,
+  comment=[n]{(*}{*)},
+  string=[b]"
+}
+
+\lstset{
+  language=OCaml,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecom}\itshape,
+  stringstyle=\color{codestr},
+  backgroundcolor=\color{lightbg},
+  frame=single,
+  rulecolor=\color{bordergray},
+  breaklines=true,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=0.5em,
+  xrightmargin=0.5em
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  urlcolor=secondary
+}
+
+\begin{document}
+
+
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\large\textsc{École Nationale Supérieure d'Informatique pour l'Industrie et l'Entreprise (ensIIE)}\par}
+
+    \vspace{0.4cm}
+    {\normalsize Module : Assembleur -- Compilation \quad|\quad Semestre 3 (2026--2027)\par}
+
+    \vspace{2.5cm}
+
+    \rule{\textwidth}{1.5pt}\\[0.6cm]
+
+    {\Huge\bfseries\color{primary} Rapport de Projet : Analyseurs syntaxique et sémantique pour Little Ada\par}
+
+    \vspace{0.4cm}
+    {\Large Conception d'un compilateur frontal en OCaml avec \texttt{ocamllex} et \texttt{ocamlyacc}\par}
+
+    \rule{\textwidth}{1.5pt}
+
+    \vspace{1.5cm}
+
+    {\large\textbf{Réalisé par :}\par}
+    \vspace{0.5cm}
+
+    {\large ASSOGBA Jean-Marie\par}
+    \vspace{0.2cm}
+    {\large BARRO Mouhamed Lamine\par}
+
+    \vfill
+
+    {\normalsize Décembre 2026\par}
+
+\end{titlepage}
+
+
+\tableofcontents
+\newpage
+
+\section{Introduction et architecture générale}
+
+Ce projet a pour objectif de concevoir et d'implémenter un analyseur frontal complet pour \textbf{Little Ada}, un sous-ensemble du langage de programmation impérative Ada. Le programme prend en entrée un fichier source écrit en Little Ada, construit son arbre de syntaxe abstraite (AST), extrait et affiche l'ensemble des constantes littérales qu'il contient, puis réalise trois passes d'analyse sémantique statique : la vérification des modes d'accès aux paramètres et constantes (\texttt{check\_modes}), la résolution des portées et des identifiants qualifiés (\texttt{check\_scope}), ainsi que la vérification du typage fort (\texttt{check\_types}).
+
+Nous avons choisi de développer le projet en \textbf{OCaml} à l'aide des générateurs \texttt{ocamllex} et \texttt{ocamlyacc}. Le typage algébrique statique et le filtrage par motif (\textit{pattern matching}) d'OCaml offrent une correspondance directe avec les règles de grammaire hors-contexte et garantissent l'exhaustivité des cas traités lors des parcours récursifs de l'arbre de syntaxe abstraite.
+
+\subsection{Organisation modulaire du projet}
+
+L'architecture logicielle a été découpée en modules indépendants, chacun correspondant à une étape précise de la chaîne de compilation et aux questions du cahier des charges :
+
+\begin{table}[htbp]
+  \centering
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{l l X}
+    \toprule
+    \textbf{Fichier} & \textbf{Question} & \textbf{Rôle dans la chaîne d'analyse} \\
+    \midrule
+    \texttt{ast.ml} & Q1 & Définition des types algébriques représentant l'AST de Little Ada. \\
+    \texttt{lexer.mll} & Q2 & Analyseur lexical (\texttt{ocamllex}) : normalisation de la casse, commentaires, chaînes et constantes numériques en base 2 à 16. \\
+    \texttt{parser.mly} & Q2 & Analyseur syntaxique (\texttt{ocamlyacc}) : grammaire LR sans conflit, gestion des priorités et vérification des noms de fermeture de blocs. \\
+    \texttt{print\_consts.ml} & Q3 & Parcours de l'AST et affichage formaté de toutes les constantes. \\
+    \texttt{environnement.ml} & Q4, Q5, Q7 & Table des symboles hiérarchique modélisée par une pile de portées (\textit{scopes}) avec gestion des propriétaires et prédéfinis. \\
+    \texttt{check\_modes.ml} & Q4 & Vérification des droits de lecture et d'écriture (constantes, paramètres \texttt{in}, \texttt{out}, \texttt{in out}, variables de boucle \texttt{for}). \\
+    \texttt{check\_scope.ml} & Q5 & Vérification de la visibilité des identifiants simples et qualifiés, des étiquettes \texttt{goto}, des boucles \texttt{exit} et des renommages. \\
+    \texttt{check\_types.ml} & Q7 & Inférence et vérification du typage fort, distinction \texttt{type} / \texttt{subtype} et avertissements statiques sur les intervalles (\texttt{range}). \\
+    \texttt{main.ml} & Q6, Q7 & Point d'entrée orchestrant le parsing, l'affichage des constantes, les trois passes sémantiques et la gestion des codes de retour. \\
+    \texttt{Makefile} & Infra & Compilation automatisée des fichiers \texttt{.mll}, \texttt{.mly} et \texttt{.ml} vers l'exécutable final. \\
+    \texttt{run\_tests.sh} & Tests & Script exécutant le programme sur l'ensemble des fichiers d'exemple fournis avec le sujet (cas valides et invalides). \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Architecture modulaire du compilateur frontal Little Ada}
+\end{table}
+
+\section{Représentation de l'Arbre de Syntaxe Abstraite (\texttt{ast.ml})}
+
+Conformément à la Question 1, le module \texttt{ast.ml} définit les structures de données permettant de représenter fidèlement tout programme Little Ada tout en écartant le sucre syntaxique inutile aux analyses ultérieures (points-virgules, parenthèses de regroupement, underscores dans les nombres, casse des identifiants).
+
+\subsection{Choix de représentation et normalisation}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Identifiants simples et qualifiés :} La casse n'étant pas significative en Little Ada, tout identifiant est normalisé en minuscules dès l'analyse lexicale et représenté par \texttt{type identifiant = string}. Un identifiant qualifié (par exemple \texttt{Main.Child2.X}) est modélisé par une liste non vide de chaînes (\texttt{type quaIdentifiant = identifiant list}), ce qui facilite la résolution hiérarchique des préfixes.
+  \item \textbf{Constantes :} Les constantes littérales sont évaluées directement lors de l'analyse lexicale et regroupées sous le type somme \texttt{constante} comportant trois constructeurs : \texttt{Entier of int}, \texttt{Flottant of float} et \texttt{Chaine of string}. Un littéral numérique est typé \texttt{Entier} uniquement s'il ne comporte ni point décimal ni exposant strictement négatif.
+  \item \textbf{Factorisation des opérateurs :} Afin d'éviter la duplication de code dans les parcours d'expressions, les 16 opérateurs binaires (arithmétiques, relationnels, logiques et coupe-circuits \texttt{AndThen}, \texttt{OrElse}) sont factorisés dans le type \texttt{binoprt}, et les 3 opérateurs unaires (\texttt{Neg}, \texttt{Abs}, \texttt{Not}) dans \texttt{unoprt}.
+  \item \textbf{Ambiguïté syntaxique appel / conversion (\texttt{CastorCall}) :} En Ada, l'écriture \texttt{T(e)} peut désigner aussi bien un appel de fonction à un argument qu'une conversion explicite de type. Comme cette distinction dépend du contexte sémantique (savoir si \texttt{T} est un type ou une fonction), nous avons introduit un constructeur unique \texttt{CastorCall of quaIdentifiant * expression list} dans le type \texttt{expression}. La levée d'ambiguïté est déléguée à \texttt{check\_types.ml}.
+  \item \textbf{Mutuelle récursivité des blocs :} Les instructions composées (\texttt{BSimple}, \texttt{BWhile}, \texttt{BFor}, \texttt{If}, \texttt{Case}) contiennent des listes d'instructions pouvant elles-mêmes porter des étiquettes (\texttt{etiquette = identifiant list}). Les types \texttt{coreinstr} et \texttt{instruction} sont donc définis simultanément par récursion mutuelle (\texttt{and}). De même, les définitions de sous-programmes imbriqués imposent une récursivité mutuelle entre \texttt{declaration}, \texttt{specification} et \texttt{definition}.
+\end{itemize}
+
+\begin{lstlisting}[caption={Extrait des définitions fondamentales de l'AST dans \texttt{ast.ml}}]
+type identifiant = string
+type quaIdentifiant = identifiant list
+
+type constante =
+    | Entier of int
+    | Flottant of float
+    | Chaine of string
+
+type expression =
+    | Constante of constante
+    | Ident of quaIdentifiant
+    | UnaOp of unoprt * expression
+    | BinOp of expression * binoprt * expression
+    | CastorCall of quaIdentifiant * expression list
+
+type file = definition
+\end{lstlisting}
+
+\section{Analyses lexicale et syntaxique (\texttt{lexer.mll} et \texttt{parser.mly})}
+
+\subsection{Analyseur lexical (\texttt{lexer.mll})}
+
+L'analyseur lexical généré par \texttt{ocamllex} gère l'ensemble des particularités lexicales de Little Ada :
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Identifiants et mots-clés :} L'expression régulière \texttt{lettre (alphanum | '\_' alphanum)*} garantit structurellement qu'un identifiant commence par une lettre, ne se termine jamais par un underscore et ne contient jamais deux underscores consécutifs. La fonction \texttt{reconnaitre\_identifiant} applique \texttt{String.lowercase\_ascii} avant de filtrer les 34 mots-clés réservés du langage, rendant le langage totalement insensible à la casse.
+  \item \textbf{Commentaires et suivi des lignes :} Les commentaires introduits par \texttt{--} jusqu'au retour à la ligne sont ignorés. Chaque caractère \texttt{'\textbackslash n'} met à jour le compteur de lignes via \texttt{Lexing.new\_line lexbuf}, permettant des messages d'erreur localisés avec précision (ligne et colonne).
+  \item \textbf{Littéraux numériques et bases quelconques :} Le lexeur reconnaît les constantes décimales ainsi que les constantes basées de la forme \texttt{b\#partie\_entiere(.partie\_decimale)?\#(e(+/-)?exp)?}. La fonction \texttt{decoupe\_nombre} vérifie que la base $b$ est comprise entre $2$ et $16$, que chaque chiffre (en ignorant les underscores) est strictement inférieur à $b$, et calcule la valeur exacte en base 10 via le schéma de Horner (\texttt{convertir\_entier\_base} et \texttt{convertir\_en\_flottant10}) avec exponentiation rapide (\texttt{pow}).
+  \item \textbf{Chaînes de caractères :} Les guillemets doublés \texttt{""} à l'intérieur d'une chaîne sont transformés en un unique caractère \texttt{"} à l'aide d'un tampon \texttt{Buffer}.
+\end{itemize}
+
+\subsection{Analyseur syntaxique (\texttt{parser.mly}) et résolution des conflits}
+
+L'analyseur syntaxique généré par \texttt{ocamlyacc} produit une grammaire LR(1) \textbf{sans aucun conflit décalage/réduction ni réduction/réduction}. Plusieurs choix techniques ont permis d'obtenir ce résultat :
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Hiérarchie explicite des priorités d'opérateurs :} Plutôt que de s'appuyer sur des directives \texttt{\%left}/\texttt{\%right} qui risqueraient de masquer des ambiguïtés, nous avons stratifié les règles d'expressions selon les 6 niveaux de précédence du sujet : \texttt{exp\_atome} $\rightarrow$ \texttt{exp\_pow} (\texttt{**}, \texttt{-}, \texttt{not}, \texttt{abs}) $\rightarrow$ \texttt{exp\_mult} (\texttt{*}, \texttt{/}, \texttt{mod}, \texttt{rem}) $\rightarrow$ \texttt{exp\_add} (\texttt{+}, \texttt{-}) $\rightarrow$ \texttt{exp\_rel} (comparaisons) $\rightarrow$ \texttt{expression} (\texttt{and}, \texttt{or}, \texttt{xor}, \texttt{and then}, \texttt{or else}).
+  \item \textbf{Associativité strictement contrôlée :} Conformément à la spécification du sujet stipulant que seuls les opérateurs binaires \texttt{+}, \texttt{-}, \texttt{*}, \texttt{/}, \texttt{mod} et \texttt{rem} sont implicitement parenthésés à gauche, les règles \texttt{exp\_add} et \texttt{exp\_mult} sont récursives à gauche, tandis que \texttt{exp\_pow}, \texttt{exp\_rel} et \texttt{expression} exigent explicitement des sous-expressions de niveau supérieur des deux côtés (forçant le parenthésage explicite pour les opérateurs non associatifs ou de même niveau).
+  \item \textbf{Distinction \texttt{id} vs \texttt{qua\_id} :} Pour éviter un conflit entre un identifiant simple et un identifiant qualifié d'un seul élément, la règle \texttt{qua\_id} impose la présence d'au moins un point (\texttt{Id Point id | Id Point qua\_id}), tandis que \texttt{identifiant} regroupe \texttt{id} et \texttt{qua\_id}.
+  \item \textbf{Contrôle de cohérence des noms de fermeture :} En Ada, le nom répété après \texttt{end} (pour une procédure ou fonction) ou \texttt{end loop} (pour une boucle nommée) est optionnel mais doit correspondre au nom d'ouverture s'il est présent. Pour éviter d'encombrer l'AST, ce contrôle est effectué directement dans les actions sémantiques de \texttt{parser.mly} : en cas de discordance (ou si un nom de fin apparaît sur une boucle anonyme), le parseur lève immédiatement une erreur via \texttt{failwith}.
+\end{enumerate}
+
+\section{Extraction des constantes (\texttt{print\_consts.ml})}
+
+La Question 3 demande d'afficher toutes les constantes littérales apparaissant dans un fichier Little Ada, à raison d'une constante par ligne, en utilisant le format \texttt{\%g} de \texttt{Printf.printf} pour les flottants (de sorte que \texttt{12\#A02.b5\#e-3} s'affiche \texttt{0.835041}).
+
+Le module \texttt{print\_consts.ml} réalise un parcours récursif complet en profondeur de l'AST en suivant l'ordre syntaxique du programme :
+\begin{itemize}[leftmargin=1.5em]
+  \item Parcours des déclarations locales (\texttt{DObjet}, \texttt{Dtype}, \texttt{DStype}, \texttt{DRenommage}, et récursivement \texttt{DDefinition}) pour inspecter les bornes d'intervalles et les valeurs initiales.
+  \item Parcours de la liste des instructions du corps, y compris dans les branches conditionnelles (\texttt{If}, \texttt{elsif}, \texttt{else}), les sélecteurs de \texttt{Case} (\texttt{CUnique}, \texttt{CRange}), les en-têtes et corps de boucles (\texttt{BSimple}, \texttt{BWhile}, \texttt{BFor}), ainsi que les sous-expressions imbriquées.
+\end{itemize}
+
+\section{Gestion de l'environnement et des portées (\texttt{environnement.ml})}
+
+Les trois analyses sémantiques (\texttt{check\_modes}, \texttt{check\_scope}, \texttt{check\_types}) s'appuient sur une structure de table des symboles unifiée définie dans \texttt{environnement.ml}.
+
+\subsection{Classification des entités (\texttt{genre})}
+
+Chaque identifiant déclaré dans un programme est associé à un constructeur du type \texttt{genre} qui transporte les métadonnées nécessaires aux trois passes :
+\begin{itemize}[leftmargin=1.5em]
+  \item \texttt{Variable of type\_ option} et \texttt{Constant of type\_ option} : distinguent les objets modifiables des objets en lecture seule.
+  \item \texttt{Parametre of mode * quaIdentifiant} : mémorise à la fois le mode de passage (\texttt{In}, \texttt{Out}, \texttt{InOut}) pour \texttt{check\_modes} et le type déclaré pour \texttt{check\_types}.
+  \item \texttt{Procedure of parametre list} et \texttt{Fonction of parametre list * quaIdentifiant} : conservent la signature complète pour vérifier l'arité, les modes des arguments et les types lors des appels.
+  \item \texttt{Type of type\_} et \texttt{SousType of type\_} : distinguent un nouveau type d'un sous-type alias tout en conservant ses bornes éventuelles.
+  \item \texttt{Etiquette} et \texttt{Boucle} : permettent de valider les cibles des instructions \texttt{goto} et \texttt{exit}.
+\end{itemize}
+
+\subsection{Pile de portées et résolution des identifiants qualifiés}
+
+Un environnement est représenté par une pile de niveaux (\texttt{type environnement = scope list}), où chaque niveau est un enregistrement :
+\begin{lstlisting}
+type scope = {
+    proprietaire : identifiant;
+    entrees : (identifiant * genre) list;
+}
+\end{lstlisting}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Niveau de base prédéfini (\texttt{envrmt}) :} Au sommet initial de la pile se trouve un niveau de propriétaire vide contenant les types prédéfinis (\texttt{integer}, \texttt{float}, \texttt{boolean}, \texttt{character}), les constantes booléennes (\texttt{true}, \texttt{false}) ainsi que les procédures d'affichage (\texttt{put}, \texttt{newline}, \texttt{put\_line}, \texttt{new\_line}, ajoutées pour supporter l'ensemble des fichiers d'exemple du sujet).
+  \item \textbf{Empilement et dépilage :} L'entrée dans le corps d'un sous-programme empile un nouveau niveau dont le champ \texttt{proprietaire} est le nom de ce sous-programme (\texttt{push\_scope env nom}). Les boucles nommées et les boucles \texttt{for} ouvrent également un niveau local, mais avec un propriétaire vide (\texttt{""}) afin de ne pas interférer avec la chaîne des sous-programmes englobants.
+  \item \textbf{Résolution des noms qualifiés (\texttt{chercher\_nom}) :} Pour un nom simple \texttt{[x]}, la recherche s'effectue du sommet de la pile vers la base (\texttt{find\_ligne}), implémentant naturellement le masquage (\textit{shadowing}). Pour un nom qualifié \texttt{a.b.x}, la liste est inversée en \texttt{x :: prefixe\_inv}. La fonction \texttt{chercher\_qualifie} parcourt la pile et vérifie à chaque niveau si la suite des propriétaires de sous-programmes en haut de pile correspond exactement au préfixe inversé (\texttt{chaine\_correspond}). Ainsi, dans l'exemple du sujet, depuis \texttt{Child2\_1}, \texttt{Main.Child2.X} trouve le \texttt{X} de \texttt{Child2}, tandis que \texttt{Main.Child1.X} échoue car \texttt{Child1} ne figure pas dans la chaîne des niveaux actifs.
+\end{itemize}
+
+\section{Les trois passes d'analyse sémantique}
+
+\subsection{Vérification des modes (\texttt{check\_modes.ml} -- Question 4)}
+
+Cette passe garantit le respect des droits d'accès en lecture et en écriture selon la matrice suivante :
+
+\begin{table}[htbp]
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{l c c}
+    \toprule
+    \textbf{Genre de l'identifiant} & \textbf{Lecture (expression)} & \textbf{Écriture (affectation / \texttt{out})} \\
+    \midrule
+    Variable locale ou globale & Autorisée & Autorisée \\
+    Constante (\texttt{constant}) & Autorisée & Interdite \\
+    Variable de boucle \texttt{for} & Autorisée & Interdite (enregistrée comme \texttt{Constant}) \\
+    Paramètre \texttt{in} (ou mode omis) & Autorisée & Interdite \\
+    Paramètre \texttt{out} & Interdite & Autorisée \\
+    Paramètre \texttt{in out} & Autorisée & Autorisée \\
+    \bottomrule
+  \end{tabular}
+  \caption{Règles de contrôle des accès en lecture et en écriture dans \texttt{check\_modes.ml}}
+\end{table}
+
+Une attention particulière a été portée aux appels de sous-programmes (\texttt{check\_arguments}) : lorsqu'un paramètre formel est déclaré en mode \texttt{out} ou \texttt{in out}, l'argument effectif correspondant doit impérativement être un identifiant modifiable (\texttt{Ident id}) et non une expression composée (comme \texttt{x + 1}) ni une constante. Pour un paramètre \texttt{in out}, l'identifiant est vérifié à la fois en lecture et en écriture.
+
+\subsection{Vérification des portées (\texttt{check\_scope.ml} -- Question 5)}
+
+Le module \texttt{check\_scope.ml} s'assure que chaque entité est déclarée et visible au point où elle est référencée :
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Déclarations séquentielles et récursivité :} Lors de l'analyse d'une définition de procédure ou de fonction, sa spécification est d'abord ajoutée à l'environnement extérieur (\texttt{env\_ext}), autorisant ainsi les appels récursifs dans son propre corps ainsi que sa visibilité dans les déclarations suivantes. Les déclarations locales sont ensuite pliées séquentiellement (\texttt{List.fold\_left}) afin que chaque déclaration voie uniquement les précédentes.
+  \item \textbf{Renommages (\texttt{DRenommage}) :} Lorsqu'un alias \texttt{r : T renames cible} est déclaré, l'environnement recherche le genre de \texttt{cible} et enregistre \texttt{r} avec exactement ce même genre. Ainsi, le renommage d'une constante hérite du statut \texttt{Constant} et ne pourra pas être affecté dans \texttt{check\_modes}.
+  \item \textbf{Étiquettes et \texttt{goto} :} En Ada, une instruction \texttt{goto} peut sauter vers une étiquette située plus bas dans le même sous-programme (y compris à l'intérieur de blocs \texttt{if}, \texttt{case} ou de boucles). La fonction auxiliaire \texttt{etiquettes\_de} collecte donc récursivement toutes les étiquettes du corps du sous-programme et les insère dans l'environnement avant la vérification des instructions.
+  \item \textbf{Boucles et instruction \texttt{exit} :} Une boucle nommée ajoute son identifiant avec le genre \texttt{Boucle} dans un niveau englobant son corps. L'instruction \texttt{exit nom} vérifie alors que \texttt{nom} est présent dans l'environnement actif avec le genre \texttt{Boucle}. Pour les boucles \texttt{for i in a..b}, les bornes sont évaluées dans l'environnement extérieur avant d'introduire la variable d'itération \texttt{i} dans le niveau interne de la boucle.
+\end{itemize}
+
+\subsection{Vérification des types (\texttt{check\_types.ml} -- Question 7)}
+
+Le module \texttt{check\_types.ml} implémente le typage fort de Little Ada. Chaque expression se voit attribuer un \texttt{type\_calcule} parmi \texttt{TNom of identifiant}, \texttt{TEntierLit} (littéral entier polymorphe compatible avec \texttt{Integer} et tout type entier défini par \texttt{range}), \texttt{TChaine} et \texttt{TInconnu} (utilisé pour éviter les cascades d'erreurs lorsqu'une erreur de portée ou de type a déjà été signalée).
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Distinction \texttt{type} vs \texttt{subtype} :} Une déclaration \texttt{type T is range a..b} crée un type distinct (\texttt{TNom "t"}) incompatible implicitement avec \texttt{Integer} ou tout autre type entier ; seule une conversion explicite \texttt{T(e)} entre types numériques est acceptée. À l'inverse, \texttt{subtype S is T} enregistre \texttt{S} comme un alias remontant directement au type racine de \texttt{T} via la fonction \texttt{racine}, autorisant le mélange sans conversion.
+  \item \textbf{Règles sur les opérateurs et structures de contrôle :} Les opérateurs arithmétiques (\texttt{+}, \texttt{-}, \texttt{*}, \texttt{/}) exigent deux opérandes numériques compatibles de même type ; \texttt{mod} et \texttt{rem} exigent deux entiers ; l'exponentiation \texttt{**} attend un numérique à gauche et un \texttt{Integer} à droite ; les opérateurs booléens et les conditions (\texttt{if}, \texttt{elsif}, \texttt{while}, \texttt{exit when}) exigent le type \texttt{Boolean}. Les boucles \texttt{for} et sélecteurs \texttt{case} vérifient que le type manipulé est discret (entier, \texttt{Boolean} ou \texttt{Character}).
+  \item \textbf{Avertissements statiques sur les domaines (\texttt{range}) :} Conformément au cahier des charges, le non-respect des bornes d'un intervalle ne constitue pas une erreur bloquante mais déclenche un avertissement non bloquant sur la sortie d'erreur (\texttt{avertissement}). Nous avons implémenté un évaluateur constant \texttt{valeur\_litterale} capable de calculer les expressions entières écrites en dur (ex. \texttt{10 - 4} ou \texttt{2**7}) afin de signaler :
+    \begin{enumerate}
+      \item un intervalle vide lors d'une déclaration (\texttt{range 10..1}) ;
+      \item une affectation ou initialisation d'une constante hors des bornes déclarées (\texttt{X : Integer range 0..10 := 20}) ;
+      \item une affectation \texttt{A := B} entre deux variables dont les domaines statiques sont totalement disjoints.
+    \end{enumerate}
+\end{itemize}
+
+\section{Orchestration, compilation et validation (\texttt{main.ml}, \texttt{Makefile}, \texttt{run\_tests.sh})}
+
+\subsection{Programme principal (\texttt{main.ml})}
+
+Le point d'entrée \texttt{main.ml} vérifie la présence d'un fichier en argument sur la ligne de commande, initialise le tampon lexical et lance l'analyse syntaxique. En cas d'erreur lexicale ou syntaxique, un message explicite accompagné du numéro de ligne est affiché sur \texttt{stderr} et le programme quitte avec le code \texttt{1}.
+
+Si l'AST est construit avec succès, \texttt{main.ml} exécute séquentiellement :
+\begin{enumerate}[leftmargin=1.5em]
+  \item \texttt{Print\_consts.print\_consts ast} pour afficher toutes les constantes du fichier ;
+  \item \texttt{Check\_modes.check\_modes ast} ;
+  \item \texttt{Check\_scope.check\_scope ast} ;
+  \item \texttt{Check\_types.check\_types ast}.
+\end{enumerate}
+Si l'une des trois vérifications sémantiques échoue, un diagnostic détaillé est émis et le programme renvoie le code de sortie \texttt{1} ; dans le cas contraire, il termine normalement avec le code \texttt{0}.
+
+\subsection{Compilation et automatisation des tests}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{\texttt{Makefile} :} Automatise l'ensemble du processus de construction en respectant l'ordre de dépendance des modules OCaml : génération de \texttt{parser.ml}/\texttt{parser.mli} via \texttt{ocamlyacc}, génération de \texttt{lexer.ml} via \texttt{ocamllex}, compilation des interfaces et implémentations avec \texttt{ocamlc}, ainsi qu'une cible \texttt{clean} pour nettoyer les fichiers intermédiaires.
+  \item \textbf{Validation par \texttt{run\_tests.sh} :} Afin de garantir la non-régression tout au long du développement, le script shell \texttt{run\_tests.sh} exécute automatiquement notre binaire sur l'intégralité des fichiers d'exemple fournis avec le sujet (aussi bien les programmes Little Ada valides que les cas d'erreur lexicale, syntaxique, de portée, de mode ou de typage). L'exécution de cette batterie de tests nous a notamment permis d'affiner la gestion des procédures prédéfinies (\texttt{Put\_Line}, \texttt{New\_Line}).
+\end{itemize}
+
+\section{Conclusion}
+
+Ce projet nous a permis de mettre en pratique l'ensemble des concepts fondamentaux de la phase frontale d'un compilateur : spécification lexicale, élimination des conflits dans une grammaire LR(1), conception d'un arbre de syntaxe abstraite épuré, gestion hiérarchique d'une table des symboles avec qualification de noms et alias, et vérification d'un système de typage fort. L'architecture modulaire adoptée en OCaml, couplée à l'automatisation fournie par le \texttt{Makefile} et le script \texttt{run\_tests.sh}, garantit la robustesse, la lisibilité et la maintenabilité du code produit.
+
+\end{document}
