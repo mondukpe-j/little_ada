@@ -1,9 +1,10 @@
 open Ast
 open Environnement
 
-(* Vérification des portées (Q5).
+(* On traite  la question 5 du  sujet qui est  de faire  une foncion  check_scope
+    pour  une vérification  des portées.
    La structure de l'environnement et la recherche des noms sont dans
-   environnement.ml ; ce fichier ne contient que les vérifications. *)
+   environnement.ml *)
 
 (*
 La fonction  check_scope   prend  en  parametre  un  fichier
@@ -21,17 +22,17 @@ declarations,  et une  pour  les  definitions.
     un environnement  et  une  expression et  renvoie un  booleen qui  indique  si  l'expression est correcte ou pas
 *)
 
-(* Messages d'erreur (choix A : on renvoie un booléen, et on affiche la
-   cause sur la sortie d'erreur pour ne pas se mélanger avec print_consts). *)
+(* pour le Message d'erreur , on renvoie un booléen, et on affiche la
+   cause sur la sortie d'erreur *)
 
-(* Nom de la procédure ou fonction dans laquelle on se trouve : le premier
-   niveau qui a un propriétaire (les boucles et la base n'en ont pas). *)
+(*  On recherche le propriétaire du bloc courant, c'est-à-dire le nom de la fonction ou de la procédure
+   dans laquelle on se trouve. Les boucles et la base n'ont pas de propriétaire. *)
 let rec bloc_courant = fun (env : environnement) ->
     match env with
-    | [] -> "en-tete du fichier"
+    | [] -> " erreur : aucun bloc "
     | s :: reste -> if s.proprietaire <> "" then s.proprietaire else bloc_courant reste
 
-(* Affiche l'erreur et renvoie false, pour pouvoir écrire : test || erreur env "..." *)
+(* on affiche l'erreur et on renvoie false *)
 let erreur = fun env -> fun msg ->
     prerr_endline ("Erreur de portee (dans " ^ bloc_courant env ^ ") : " ^ msg);
     false
@@ -39,10 +40,13 @@ let erreur = fun env -> fun msg ->
 (* main.child2.x -> "main.child2.x" *)
 let nom_en_texte = fun (id : quaIdentifiant) -> String.concat "." id
 
+(** retourne true si le nom est déclaré dans l'environnement, false sinon. *)
 let nom_declare = fun env -> fun id ->
     chercher_nom env id <> None
     || erreur env (nom_en_texte id ^ " n'est pas declare ou n'est pas visible ici")
 
+
+(*on prend  exemple  sur  la  structure  d'une  expressiosn  définie  dans  ast.ml*)
 let rec check_expression = fun env -> fun expr ->
     match expr with
     | Constante _ -> true
@@ -54,23 +58,26 @@ let rec check_expression = fun env -> fun expr ->
 
 
 
-(*au tour  de  check  instruction qui  prend  un  environnnement 
-et  une  instruction *)
+(*au tour  de  check  instruction qui  prend en  parametre un  environnnement 
+et  une  instruction .
+comme  précedemment, il faut  prendre  en  compte tous  les constructeurs
+qu'on  a  pu  définir  avant  dans  ast.ml ,  et adapter  la  fonction  en  conséquence.
+*)
 
-let rec check_instruction = fun env -> fun (_, instr) ->  (*ON laisse  les etiquettes et  prnd  la partie  core instruction *)
+let rec check_instruction = fun env -> fun (_, instr) ->  (*ON laisse  les etiquettes et  on prend  la partie  core instruction *)
     match instr with
     | Null -> true
     | Affect (id, expr) -> nom_declare env id && check_expression env expr
     | ProcCall (id, args) -> nom_declare env id && List.for_all (check_expression env) args
-    (* goto e : e doit être une étiquette (genre Etiquette). Les étiquettes
-       du corps sont ajoutées par check_definition avant les instructions,
-       ce qui permet de viser une étiquette placée plus bas. *)
+    (* goto e : e doit être une étiquette (genre Etiquette).  *)
     | Goto id ->
-        find_ligne env id = Some Etiquette
+        find_ligne env id = Some Etiquette  (*le  ou '||' permet de faire un OU logique , 
+        soit  la premiere condition  est  vraie  et  on  ne passe  pas 
+         à la secode,  soit  elle  est  fausse  et  on doit  alors  evaluer  
+         la seconde partie  qui  est  icic  d'envoyer  une  erreur*)
         || erreur env ("goto " ^ id ^ " : aucune etiquette <<" ^ id ^ ">> dans ce sous-programme")
     | Exit (opt_id, opt_expr) ->
-        (* exit maboucle : le nom doit désigner une boucle qui nous entoure
-           (genre Boucle), pas n'importe quel nom déclaré *)
+        (* exit maboucle : le nom doit désigner une boucle qui nous entoure (genre Boucle)*)
         (match opt_id with
         | Some id ->
             find_ligne env id = Some Boucle
@@ -83,9 +90,7 @@ let rec check_instruction = fun env -> fun (_, instr) ->  (*ON laisse  les etiqu
         (match opt_expr with
         | Some expr -> check_expression env expr
         | None -> true)
-    (* Nom de boucle (maboucle: loop ...) : s'il est présent, on l'ajoute
-       dans un nouveau niveau avec le genre Boucle. Il n'est visible que dans
-       le corps de la boucle, ce qui permet à exit maboucle de le trouver. *)
+    (*les boucles  ensuite*)
     | BSimple (nom, instrs) ->
         let env_corps = (match nom with
             | None -> env
@@ -95,17 +100,14 @@ let rec check_instruction = fun env -> fun (_, instr) ->  (*ON laisse  les etiqu
         let env_corps = (match nom with
             | None -> env
             | Some n -> add_ligne (push_scope env "") (n, Boucle)) in
-        (* la condition est évaluée à l'extérieur de la boucle *)
         check_expression env expr && List.for_all (check_instruction env_corps) instrs
     (* BFor of identifiant option * identifiant * fentete * bool * instruction list *)
     | BFor (nom, id, fentete, _, instrs) ->
         let env_corps = (match nom with
             | None -> env
             | Some n -> add_ligne (push_scope env "") (n, Boucle)) in
-        (* Le for DECLARE sa variable : on ne la cherche pas, on l'ajoute dans
-           un nouveau niveau, en lecture seule (Constant), car une variable de
-           boucle ne peut pas être affectée en Ada. Après la boucle, on
-           continue avec env, où elle n'existe plus. *)
+        (* Le for declare sa variable : on ne la cherche pas, on l'ajoute dans
+           un nouveau niveau. Après la boucle, on continue avec env, où elle n'existe plus. *)
         let env_boucle = add_ligne (push_scope env_corps "") (id, Constant None) in
         (* Le domaine est vérifié dans env, à l'extérieur de la boucle *)
         let fentete_valid =
@@ -157,11 +159,13 @@ and specification =
 and definition = specification * declaration list * instruction list
 *)
 
-(* Les types des paramètres doivent être déclarés *)
+(* une vérification sur  les types des paramètres , 
+on  l'utilise  un peu  plus en bas*)
 let params_valides = fun env -> fun (params : parametre list) ->
     List.for_all (fun (_, _, t) -> nom_declare env t) params
 
-(* Ajoute chaque paramètre (a, b : in Integer donne deux entrées) *)
+(* on  fait  une  boucle  sur  la  liste  des  paramètres 
+et  on  ajoute  chaque  nom  dans  l'environnement *)
 let ajouter_params = fun env -> fun (params : parametre list) ->
     List.fold_left
         (fun e (noms, mode, t) ->
@@ -184,7 +188,7 @@ let rec etiquettes_de = fun (instrs : instruction list) ->
                 | _ -> []))
         instrs
 
-(* Vérifie qu'un type écrit dans le programme (Integer, Integer range 0..10)
+(* Vérifie qu'un type écrit dans le programme
    utilise un nom de type déclaré, et des bornes valides. *)
 let check_type = fun env -> fun t ->
     match t with
@@ -193,9 +197,7 @@ let check_type = fun env -> fun t ->
         nom_declare env q && check_expression env e1 && check_expression env e2
 
 (* Vérifie une déclaration et renvoie la paire (valide, nouvel environnement).
-   Schéma de chaque cas : 1. vérifier avec env, AVANT d'ajouter les noms
-   (sinon X : Integer := X; serait accepté) ; 2. ajouter les noms déclarés ;
-   3. renvoyer le verdict et l'environnement enrichi. *)
+   *)
 let rec check_declaration = fun env -> fun decl ->
     match decl with
     | DObjet (ids, is_const, type_opt, expr_opt) ->
@@ -205,20 +207,20 @@ let rec check_declaration = fun env -> fun decl ->
         let expr_valid = (match expr_opt with
             | Some e -> check_expression env e
             | None -> true) in
-        (* X, Y : ... déclare plusieurs noms : on les ajoute un par un *)
+        (* X, Y :  quand on déclare plusieurs noms, on les ajoute un par un *)
         let genre = if is_const then Constant type_opt else Variable type_opt in
         let env2 = List.fold_left (fun e id -> add_ligne e (id, genre)) env ids in
         (type_valid && expr_valid, env2)
     | Dtype (id, e1, e2) ->
-        (* type T is range e1..e2 : les bornes sont vérifiées, puis T est ajouté *)
+        (*on verifieles bornes, puis le tyoe est ajouté *)
         let bornes_valid = check_expression env e1 && check_expression env e2 in
         (bornes_valid, add_ligne env (id, Type (TypeIdent [id])))
     | DStype (id, t) ->
         (* subtype S is t : t doit exister, puis S est ajouté *)
         (check_type env t, add_ligne env (id, SousType t))
     | DRenommage (ids, t, cible) ->
-        (* r : T renames cible : r reçoit le genre de ce qu'il renomme,
-           ainsi les vérifications traitent r exactement comme cible *)
+
+        (* on cherche le nom de la cible dans l'environnement *)
         (match chercher_nom env cible with
          | Some genre ->
              let env2 = List.fold_left (fun e id -> add_ligne e (id, genre)) env ids in
@@ -230,8 +232,7 @@ let rec check_declaration = fun env -> fun decl ->
     | DDefinition def ->
         check_definition env def
 
-(* Vérifie une spécification et ajoute le nom du sous-programme dans env.
-   Les paramètres ne sont PAS ajoutés ici : ils n'existent que dans le corps. *)
+(* on vérifie une spécification et on ajoute le nom du sous-programme dans env *)
 and check_specification = fun env -> fun spec ->
     match spec with
     | SProcedure (nom, params) ->
@@ -240,8 +241,7 @@ and check_specification = fun env -> fun spec ->
         (params_valides env params && nom_declare env retour,
          add_ligne env (nom, Fonction (params, retour)))
 
-(* Vérifie une définition de procédure ou de fonction.
-   Renvoie (valide, env avec le nom du sous-programme ajouté). *)
+(* Vérifie une définition de procédure ou de fonction.*)
 and check_definition = fun env -> fun ((spec, decls, instrs) : definition) ->
     (* 1. le nom est ajouté dans le niveau EXTÉRIEUR : visible après la
           définition, et dans son propre corps (appels récursifs) *)
@@ -253,18 +253,16 @@ and check_definition = fun env -> fun ((spec, decls, instrs) : definition) ->
     let nom = (match spec with
         | SProcedure (n, _) -> n
         | SFunction (n, _, _) -> n) in
-    (* le niveau du corps appartient au sous-programme : c'est ce qui
-       permet de résoudre nom.x depuis l'intérieur *)
+    (* le niveau du corps appartient au sous-programme  *)
     let env_corps = ajouter_params (push_scope env_ext nom) params in
-    (* 3. les déclarations s'enchaînent : chacune voit les précédentes.
-          On accumule à la fois le verdict et l'environnement. *)
+    (* 3. les déclarations s'enchaînent et chacune voit les précédentes. *)
     let (decls_ok, env_decls) =
         List.fold_left
             (fun (ok, e) d ->
                 let (ok_d, e2) = check_declaration e d in
                 (ok && ok_d, e2))
             (true, env_corps) decls in
-    (* 4. toutes les étiquettes du corps sont ajoutées AVANT de vérifier
+    (* 4. toutes les étiquettes du corps sont ajoutées avant de vérifier
           les instructions, car un goto peut viser une étiquette plus bas *)
     let env_final =
         List.fold_left (fun e l -> add_ligne e (l, Etiquette)) env_decls (etiquettes_de instrs) in
@@ -274,7 +272,7 @@ and check_definition = fun env -> fun ((spec, decls, instrs) : definition) ->
        disparaît, seul le nom du sous-programme reste visible *)
     (spec_ok && decls_ok && instrs_ok, env_ext)
 
-(* Point d'entrée (Q5) : un fichier est une définition, vérifiée à partir
+(* le  point d'entrée (Q5) : un fichier est une définition, vérifiée à partir
    de l'environnement des prédéfinis. *)
 let check_scope = fun (f : file) ->
     fst (check_definition envrmt f)

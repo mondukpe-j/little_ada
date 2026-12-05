@@ -1,34 +1,62 @@
 open Ast
 open Environnement
 
-(* Vérification des types (Q7).
+(* Question 7 : vérification des types *)
 
-   Nos choix :
-   1. Pas de conversion implicite entre types nommés : avec X : Integer et
-      A : Ascii, A := X est refusé. Seul un littéral entier (5) est
-      compatible avec Integer ET avec tout type déclaré par type ... is range.
-   2. Une constante sans type (C : constant := 1) prend le type de son
-      expression ; pour un littéral entier, elle reste compatible comme lui.
-   3. Une chaîne ("abc", constructeur Chaine de l'AST) n'est acceptée qu'en
-      argument de put.
-   4. Une conversion T(e) est permise entre types numériques (Integer,
-      Float, types range) et refusée depuis ou vers Boolean.
-   5. Opérateurs (règles d'Ada) :
-        + - * /          même type numérique, résultat de ce type
-        mod rem          même type entier
-        **               numérique à gauche, Integer à droite
-        = /= < > <= >=   même type, résultat Boolean
-        and or xor and then or else, not   Boolean
-        - abs (unaires)  numérique
-   6. Avertissements (pas des erreurs) seulement quand tout est écrit en
-      littéral : X : Integer range 0..10 := 20, et domaine vide 10..1.
-   7. Les conditions sont Boolean ; return e a le type de retour de la
-      fonction ; les arguments ont le type des paramètres ; les choix d'un
-      case ont le type de l'expression testée.
+(*
+    L'idée ici, est de vérifier que les types sont respectés partout dans
+    le programme : les affectations, les appels, les conditions, les
+    return, etc.
+    Pour ça, on calcule le type de chaque expression, et on regarde s'il
+    est compatible avec le type attendu.
+*)
 
-   Comme dans check_modes, un nom introuvable n'est pas signalé ici
-   (c'est le rôle de check_scope) : son type est "inconnu", et un type
-   inconnu est accepté partout pour ne pas répéter l'erreur.
+(*
+    Voici les choix qu'on a faits :
+
+    1. Pas de conversion implicite. Si X est un Integer et A un Ascii,
+       A := X est refusé. Par contre, un littéral entier comme 5 marche
+       avec Integer et avec tous les types déclarés avec range.
+    2. Une constante sans type (C : constant := 1) prend le type de son
+       expression.
+    3. Une chaîne ("abc") n'est acceptée que dans put.
+    4. Une conversion T(e) marche entre nombres (Integer, Float, types
+       range), mais pas avec Boolean.
+    5. Pour les opérateurs, on suit les règles d'Ada :
+         + - * /          deux nombres du même type
+         mod rem          deux entiers du même type
+         **               un nombre à gauche, un Integer à droite
+         = /= < > <= >=   deux valeurs du même type, ça donne un Boolean
+         and or xor not   des Boolean
+         - abs            un nombre
+    6. Les avertissements de domaine : on ne les donne que quand tout est
+       écrit en dur (X : Integer range 0..10 := 20, ou range 10..1).
+       Ce ne sont pas des erreurs.
+    7. Les conditions doivent être des Boolean, return doit renvoyer le
+       bon type, les arguments doivent avoir le type des paramètres, et
+       les choix d'un case le type de l'expression testée.
+
+    Un nom qui n'est pas déclaré n'est pas signalé ici, c'est le travail
+    de check_scope.  un  type  inconnu est  donné en cas de nom non déclaré.
+*)
+
+(*
+    La verification  à faire  ici ,  est  un peu  pls  dense que les 
+    cas précédents,,  donc  un plan du fihiet  est  donné  ici pour 
+    mieux  s'y  retrouver
+
+        Plan du fichier :
+      1. Le type calculé et les fonctions d'affichage
+      2. Les familles de types et la compatibilité
+      3. Les avertissements de domaine
+      4. Les expressions
+      5. Les instructions
+      6. Les déclarations, procédures et fonctions
+      7. La fonction principale check_types
+*)
+
+(*
+    1. Le type calculé et l'affichage
 *)
 
 (* Le type calculé d'une expression. Un type nommé est ramené à son type
@@ -39,14 +67,18 @@ type type_calcule =
     | TChaine               (* littéral chaîne : "abc" *)
     | TInconnu              (* erreur déjà signalée, ou nom non déclaré *)
 
+(* Affiche une erreur et renvoie false *)
 let erreur = fun msg ->
     prerr_endline ("Erreur de type : " ^ msg);
     false
 
+(* Affiche un avertissement, mais ne bloque rien *)
 let avertissement = fun msg -> prerr_endline ("Avertissement : " ^ msg)
 
+(* main.child2.x -> "main.child2.x", pour les messages *)
 let nom_en_texte = fun (id : quaIdentifiant) -> String.concat "." id
 
+(* Le nom d'un type calculé, pour les messages *)
 let texte_type = fun t ->
     match t with
     | TNom n -> n
@@ -54,54 +86,63 @@ let texte_type = fun t ->
     | TChaine -> "chaine"
     | TInconnu -> "inconnu"
 
-(* Les familles de types *)
+(*
+    2. Les familles de types et la compatibilité
+*)
+
+(* Un type nommé est entier s'il n'est ni float, ni boolean, ni character.
+   Ça couvre integer et tous les types "range" qu'on déclare *)
 let est_type_entier = fun (n : identifiant) ->
     not (List.mem n ["float"; "boolean"; "character"])
 
+(* on verifie si un type est entier (si inconnu, on dit oui pour ne pas répéter l'erreur) *)
 let est_entier = fun t ->
     match t with
     | TNom n -> est_type_entier n
     | TEntierLit | TInconnu -> true
     | TChaine -> false
 
+(* verifie si un type est un  nombre  ou  une  chaine ,  donc  on  s'attend à entier ou float *)
 let est_numerique = fun t ->
     match t with
     | TNom n -> n = "float" || est_type_entier n
     | TEntierLit | TInconnu -> true
     | TChaine -> false
 
+(* verifie si un type est un booléen *)
 let est_booleen = fun t -> t = TNom "boolean" || t = TInconnu
 
 (* Discret : utilisable dans un for ou un case (pas Float, pas chaîne) *)
 let est_discret = fun t ->
     est_entier t || t = TNom "boolean" || t = TNom "character"
 
-(* Le coeur de la question : quand deux types sont-ils compatibles ? *)
+(* on verifie  la compatibilite entre deux types *)
 let compatible = fun t1 -> fun t2 ->
     match t1, t2 with
     | TInconnu, _ | _, TInconnu -> true
     | TChaine, _ | _, TChaine -> false
-    | TEntierLit, TEntierLit -> true
+    | TEntierLit, TEntierLit -> true (*literal entier*)
     | TEntierLit, TNom n | TNom n, TEntierLit -> est_type_entier n
     | TNom a, TNom b -> a = b
 
-(* Le type du résultat quand t1 et t2 sont compatibles : X + 1 a le type de X *)
+(* le type du résultat quand t1 et t2 sont compatibles : X + 1 a le type de X *)
 let unifie = fun t1 -> fun t2 ->
     match t1 with
     | TEntierLit | TInconnu -> t2
     | _ -> t1
 
+(* le nom écrit dans un type, par exmple  integer Integer range 0..10 donne integer *)
 let nom_du_type = fun t ->
     match t with
     | TypeIdent q -> q
     | TypeRange (q, _, _) -> q
 
+(* retrouver  le dernier morceau d'un nom qualifié : main.ascii donne ascii *)
 let dernier = fun (q : quaIdentifiant) -> List.nth q (List.length q - 1)
 
 (* Le type d'origine d'un nom de type. Les sous-types sont enregistrés
    directement avec leur type d'origine (voir DStype), donc on remonte d'un
-   seul cran ; le cas q2 = q est un sous-type qui cache son propre type
-   d'origine (subtype integer is integer range ...). *)
+   seul cran*)
 let racine = fun env -> fun (q : quaIdentifiant) ->
     match chercher_nom env q with
     | None -> (true, TInconnu)
@@ -114,9 +155,12 @@ let racine = fun env -> fun (q : quaIdentifiant) ->
               | _ -> (true, TNom (dernier q2)))
     | Some _ -> (erreur (nom_en_texte q ^ " n'est pas un type"), TInconnu)
 
+(* la meme chose que racine, mais à partir d'un type de l'AST *)
 let type_de_type = fun env -> fun t -> racine env (nom_du_type t)
 
-(* ---------- Avertissements de domaine (choix 6) ---------- *)
+(*
+    3. Les avertissements de domaine
+*)
 
 (* Un littéral entier, éventuellement précédé d'un moins *)
 let valeur_litterale = fun e ->
@@ -138,12 +182,14 @@ and bornes_type = fun env -> fun t ->
     | TypeRange (_, a, b) -> Some (a, b)
     | TypeIdent q -> bornes_nom env q
 
+(* range 10..1 : domaine vide -> avertissement *)
 let verifier_ordre = fun a -> fun b ->
     match valeur_litterale a, valeur_litterale b with
     | Some va, Some vb when va > vb ->
         avertissement (Printf.sprintf "le domaine %d..%d est vide" va vb)
     | _ -> ()
 
+(* X : Integer range 0..10 := 20 : valeur hors du domaine -> avertissement *)
 let avertir_domaine = fun bornes -> fun e ->
     match bornes with
     | None -> ()
@@ -153,8 +199,12 @@ let avertir_domaine = fun bornes -> fun e ->
              avertissement (Printf.sprintf "la valeur %d est hors du domaine %d..%d" v va vb)
          | _ -> ())
 
-(* ---------- Expressions ---------- *)
+(*
+    4. Les expressions
+    Chaque fonction renvoie une paire (valide, type).
+*)
 
+(* Le type du résultat d'une opération binaire *)
 let type_binop = fun op -> fun t1 -> fun t2 ->
     let operandes = texte_type t1 ^ " et " ^ texte_type t2 in
     match op with
@@ -174,7 +224,8 @@ let type_binop = fun op -> fun t1 -> fun t2 ->
         if est_booleen t1 && est_booleen t2 then (true, TNom "boolean")
         else (erreur ("and, or, xor attendent deux Boolean, pas " ^ operandes), TInconnu)
 
-(* Renvoie (valide, type) : valide est faux si une erreur a été affichée *)
+(* Le type d'une expression. Renvoie (valide, type) : valide est faux si
+   une erreur a été affichée *)
 let rec type_de = fun env -> fun expr ->
     match expr with
     | Constante (Entier _) -> (true, TEntierLit)
@@ -202,7 +253,7 @@ and type_du_nom = fun env -> fun id ->
     match chercher_nom env id with
     | None -> (true, TInconnu)
     | Some (Variable (Some t)) | Some (Constant (Some t)) -> type_de_type env t
-    (* constante sans type déclarée avec un littéral entier (choix 2) *)
+    (* constante sans type déclarée avec un littéral entier *)
     | Some (Variable None) | Some (Constant None) -> (true, TEntierLit)
     | Some (Parametre (_, q)) -> racine env q
     | Some (Fonction ([], retour)) -> racine env retour      (* appel sans argument *)
@@ -251,6 +302,7 @@ and check_arguments = fun env -> fun id -> fun (params : parametre list) -> fun 
                 ok_q && check_attendu env t_param arg)
             attendus args
 
+(* Une condition (if, while, exit when) doit être un booléen *)
 let check_condition = fun env -> fun c ->
     let (ok, t) = type_de env c in
     ok && (est_booleen t
@@ -270,7 +322,9 @@ let check_type = fun env -> fun t ->
         && ((compatible base ta && compatible base tb)
             || erreur ("les bornes de " ^ nom_en_texte q ^ " range ... doivent etre de type " ^ texte_type base))
 
-(* ---------- Instructions ---------- *)
+(*
+     5. Les instructions
+*)
 
 (* Le genre d'une constante dont on ne connaît que le type calculé *)
 let genre_constant = fun t ->
@@ -278,7 +332,11 @@ let genre_constant = fun t ->
     | TNom n -> Constant (Some (TypeIdent [n]))
     | _ -> Constant None
 
-let est_put_ou_newline = fun (id : quaIdentifiant) -> id = ["put"] || id = ["newline"]
+(* Les procédures prédéfinies qui acceptent n'importe quels arguments *)
+(* ajout  de new_line  et  put_line ,  apres  test 
+je suppose  que c'était  aussi une malconmprehension  , et  qu'on  devrait 
+juste  avoir  ce deux  là , au  lieu  de  new  et  putline,  à confirmer*)
+let est_put_ou_newline = fun (id : quaIdentifiant) -> List.mem id [["put"]; ["newline"]; ["new_line"]; ["put_line"]]
 
 (* Les bornes du type déclaré d'un nom, pour les avertissements *)
 let bornes_du_nom = fun env -> fun id ->
@@ -287,20 +345,24 @@ let bornes_du_nom = fun env -> fun id ->
     | Some (Parametre (_, q)) -> bornes_nom env q
     | _ -> None
 
+(* Comme dans check_scope : une boucle nommée ouvre un niveau avec son nom *)
 let env_de_boucle = fun env -> fun (nom : identifiant option) ->
     match nom with
     | None -> env
     | Some n -> add_ligne (push_scope env "") (n, Boucle)
 
-(* retour : le type de retour de la fonction en cours, None dans une procédure *)
+(* ----un epu  longue, surtout  avec les  differents  choix  de constructeurs
+retour : le type de retour de la fonction en cours, None dans une procédure *)
 let rec check_instruction = fun env -> fun retour -> fun (_, instr) ->
     match instr with
     | Null -> true
     | Goto _ -> true
+    (* x := e : e doit avoir le type de x *)
     | Affect (id, e) ->
         let (ok, t_cible) = type_du_nom env id in
         avertir_domaine (bornes_du_nom env id) e;
         ok && check_attendu env t_cible e
+    (* appel de procédure : les arguments doivent avoir le type des paramètres *)
     | ProcCall (id, args) ->
         (match chercher_nom env id with
          (* put et newline acceptent tout, y compris les chaînes (choix 3) *)
@@ -313,6 +375,7 @@ let rec check_instruction = fun env -> fun retour -> fun (_, instr) ->
          | Some _ -> erreur (nom_en_texte id ^ " n'est pas une procedure"))
     | Exit (_, None) -> true
     | Exit (_, Some c) -> check_condition env c
+    (* return : on compare avec le type de retour de la fonction *)
     | Return None ->
         (match retour with
          | None -> true
@@ -321,11 +384,14 @@ let rec check_instruction = fun env -> fun retour -> fun (_, instr) ->
         (match retour with
          | None -> erreur "une procedure ne renvoie pas de valeur"
          | Some t_retour -> check_attendu env t_retour e)
+    (* les boucles : la condition doit être booléenne, puis on vérifie le corps *)
     | BSimple (nom, instrs) ->
         List.for_all (check_instruction (env_de_boucle env nom) retour) instrs
     | BWhile (nom, c, instrs) ->
         check_condition env c
         && List.for_all (check_instruction (env_de_boucle env nom) retour) instrs
+    (* for : on trouve le type de la variable avec l'en-tête, puis on
+       l'ajoute comme constante pour le corps *)
     | BFor (nom, id, fentete, _, instrs) ->
         let (ok, t) = (match fentete with
             | FClassique (a, b) ->
@@ -342,12 +408,14 @@ let rec check_instruction = fun env -> fun retour -> fun (_, instr) ->
             || erreur ("la variable d'une boucle for ne peut pas etre de type " ^ texte_type t) in
         let env_boucle = add_ligne (push_scope (env_de_boucle env nom) "") (id, genre_constant t) in
         ok && ok_discret && List.for_all (check_instruction env_boucle retour) instrs
+    (* if : toutes les conditions (if et elsif) doivent être booléennes *)
     | If (c, then_instrs, elif_list, else_instrs) ->
         check_condition env c
         && List.for_all (check_instruction env retour) then_instrs
         && List.for_all (fun (c2, instrs) ->
                check_condition env c2 && List.for_all (check_instruction env retour) instrs) elif_list
         && List.for_all (check_instruction env retour) else_instrs
+    (* case : chaque choix doit avoir le type de l'expression testée *)
     | Case (e, cas) ->
         let (ok, t) = type_de env e in
         ok
@@ -362,16 +430,22 @@ let rec check_instruction = fun env -> fun retour -> fun (_, instr) ->
             && List.for_all (check_instruction env retour) instrs
         ) cas
 
-(* ---------- Déclarations ---------- *)
+(*
+    6. Les déclarations, procédures et fonctions
+    Comme dans check_scope : on renvoie (valide, nouvel environnement).
+*)
 
+(* Ajoute plusieurs noms avec le même genre (X, Y : Integer) *)
 let ajouter_noms = fun env -> fun ids -> fun genre ->
     List.fold_left (fun e id -> add_ligne e (id, genre)) env ids
 
+(* Ajoute les paramètres d'un sous-programme dans son niveau *)
 let ajouter_params = fun env -> fun (params : parametre list) ->
     List.fold_left
         (fun e (noms, mode, t) -> ajouter_noms e noms (Parametre (mode, t)))
         env params
 
+(* Ajoute le nom de la procédure ou de la fonction *)
 let ajouter_spec = fun env -> fun spec ->
     match spec with
     | SProcedure (nom, params) -> add_ligne env (nom, Procedure params)
@@ -385,8 +459,12 @@ let check_spec = fun env -> fun spec ->
     List.for_all (fun (_, _, q) -> fst (racine env q)) params
     && List.for_all (fun q -> fst (racine env q)) retour
 
+
+(* un  peu  long  egalement ,  meme  parcout  comme  dasn les 
+autres  scopes,   les tests  qui  changent  de  contexte *)
 let rec check_declaration = fun env -> fun decl ->
     match decl with
+    (* X : T := e; la valeur e doit avoir le type T *)
     | DObjet (ids, is_const, Some t, e_opt) ->
         let ok_t = check_type env t in
         (* si t n'est pas un type, l'erreur est déjà affichée : on ne la répète pas *)
@@ -402,6 +480,7 @@ let rec check_declaration = fun env -> fun decl ->
         let ok_chaine = t <> TChaine || erreur "une constante ne peut pas etre une chaine" in
         (ok && ok_chaine, ajouter_noms env ids (genre_constant t))
     | DObjet (_, _, None, None) -> (true, env)   (* refusé par le parser *)
+    (* type T is range a..b : les bornes doivent être entières *)
     | Dtype (id, a, b) ->
         let (ok_a, ta) = type_de env a in
         let (ok_b, tb) = type_de env b in
@@ -410,6 +489,7 @@ let rec check_declaration = fun env -> fun decl ->
             || erreur ("les bornes du type " ^ id ^ " doivent etre entieres") in
         (* on garde les bornes, pour les avertissements de domaine *)
         (ok_a && ok_b && ok_bornes, add_ligne env (id, Type (TypeRange ([id], a, b))))
+    (* subtype S is t *)
     | DStype (id, t) ->
         let ok_t = check_type env t in
         (* on enregistre S avec son type d'origine et ses bornes : un sous-type
@@ -433,22 +513,31 @@ let rec check_declaration = fun env -> fun decl ->
     | DSpecification spec -> (check_spec env spec, ajouter_spec env spec)
     | DDefinition def -> check_definition env def
 
+(* Une procédure ou une fonction, en 4 étapes comme dans check_scope *)
 and check_definition = fun env -> fun ((spec, decls, instrs) : definition) ->
+    (* 1. on vérifie l'en-tête et on ajoute le nom dehors *)
     let ok_spec = check_spec env spec in
     let env_ext = ajouter_spec env spec in
+    (* pour une fonction, on garde son type de retour pour les return *)
     let (nom, params, retour) = (match spec with
         | SProcedure (n, p) -> (n, p, None)
         | SFunction (n, p, r) -> (n, p, Some (snd (racine env r)))) in
+    (* 2. un nouveau niveau avec les paramètres *)
     let env_corps = ajouter_params (push_scope env_ext nom) params in
+    (* 3. les déclarations, une par une *)
     let (decls_valides, env_decls) =
         List.fold_left
             (fun (ok, e) d ->
                 let (ok_d, e2) = check_declaration e d in
                 (ok && ok_d, e2))
             (true, env_corps) decls in
+    (* 4. les instructions *)
     let instrs_valides = List.for_all (check_instruction env_decls retour) instrs in
     (ok_spec && decls_valides && instrs_valides, env_ext)
 
-(* Point d'entrée (Q7) *)
+(*
+    7. La fonction principale
+    fst garde seulement le booléen de la paire (valide, environnement)
+*)
 let check_types = fun (f : file) ->
     fst (check_definition envrmt f)

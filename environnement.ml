@@ -63,9 +63,11 @@ type genre =
 
 (* Un niveau (scope) : les noms déclarés dans un bloc, et le nom de la
    procédure ou fonction à laquelle ce bloc appartient (son propriétaire).
-   Le propriétaire sert aux noms qualifiés : Main.Child2.X désigne le x du
-   niveau dont le propriétaire est child2, lui-même posé sur celui de main.
-   Les niveaux des boucles et le niveau de base ont un propriétaire vide "". *)
+   Le propriétaire sert pour  les  noms qualifiés ..  par  exemple  Main.Child2.X désigne le x du
+   niveau dont le propriétaire est child2, lui-même qui a  pour  propriétaire  main.
+   Les scope des boucles et le niveau de base ont un propriétaire vide
+   (""), ce qui permet de les distinguer des scopes de sous-programmes.
+   Le niveau de base contient les prédéfinis. *)
 type scope = {
     proprietaire : identifiant;
     entrees : (identifiant * genre) list;
@@ -79,16 +81,21 @@ type environnement = scope list
 let push_scope = fun env -> fun proprietaire ->
     { proprietaire = proprietaire; entrees = [] } :: env
 
+(* ici ,  on  depile un niveau *)
 let pop_scope = fun env ->
     match env with
     | [] -> failwith "l'environnement est vide"
     | _ :: scope_inf -> scope_inf
 
+(*on  ajoute un  nouvele  element  au scope  tout  en  haut  de  
+le  pile *)
 let  add_ligne = fun env -> fun (id, genre) ->
     match env with
     | [] -> failwith "l'environnement est vide"
-    | scope :: scope_inf ->
-        { scope with entrees = (id, genre) :: scope.entrees } :: scope_inf
+    | scope_sup :: scope_inf ->
+        let nv_entree = (id, genre) :: scope_sup.entrees in  (*de  nouvelles  donnees  dans  le scope  en  faut  de la pile, on garde  le eme  proprietaire*)
+        { scope_sup with entrees = nv_entree } :: scope_inf
+
 
 (*
     Il s'agit  ici d'une fonction pour  retrouver un identifiant 
@@ -127,33 +134,40 @@ let envrmt : environnement =
            sans paramètre, et un argument en trop est considéré comme lu (in) *)
         ("put", Procedure []);
         ("newline", Procedure []);
+        (* ajoutés  suite  à des  erruers lors des tests  des exmples  proposés qui utilisent New_Line et Put_Line *)
+        ("new_line", Procedure []);
+        ("put_line", Procedure []);
     ] in
     [{ proprietaire = ""; entrees = base }]  (* On met le scope de base dans une liste pour créer l'environnement initial *)
 
 
-(* Vrai si les niveaux en haut de env appartiennent, du haut vers le bas,
+(*  ici,  on  verifie si  le  nom  qualifié  appartient  à l'environnement, donc
+    on  utilise  un nom qualifie  dans  le sens inverse
+    donc Vrai si les niveaux en haut de env appartiennent, du haut vers le bas,
    aux noms de prefixe_inv (le préfixe qualifié lu à l'envers). *)
-let rec chaine_correspond = fun (env : environnement) -> fun prefixe_inv ->
+let rec chaine_correspond = fun env -> fun prefixe_inv ->
     match prefixe_inv, env with
     | [], _ -> true
     | p :: ps, s :: reste -> s.proprietaire = p && chaine_correspond reste ps
     | _ :: _, [] -> false
 
-(* Cherche x dans le premier niveau (en partant du haut) qui correspond au
-   préfixe. On ne cherche x QUE dans ce niveau : Main.X ne doit pas trouver
-   un x déclaré ailleurs. *)
-let rec chercher_qualifie = fun (env : environnement) -> fun prefixe_inv -> fun x ->
+(*  On recherche ici,  un nom  qualifié  juste dans  le scope le plus  en  faut
+    .la fonction etant récursive, on  peut  chercher ensuite si  necessaire dans les scopes
+inférieurs.  On  ne cherche pas dans les scopes inférieurs si le préfixe ne correspond pas à la 
+chaîne de propriétaires.*)
+let rec chercher_qualifie = fun env -> fun prefixe_inv -> fun x ->
     match env with
     | [] -> None
     | s :: reste ->
         if chaine_correspond env prefixe_inv then List.assoc_opt x s.entrees
         else chercher_qualifie reste prefixe_inv x
 
-(* Renvoie le genre d'un nom de l'AST (qualifié ou non), ou None s'il
-   n'est pas déclaré. Gère les noms simples (x) et qualifiés (main.child2.x).
-   Elle est ici, et pas dans check_scope.ml, car check_modes et check_types
-   auront aussi besoin de savoir ce que désigne un nom. *)
-let chercher_nom = fun (env : environnement) -> fun (id : quaIdentifiant) ->
+(*  On cherche ici,  le genre d'un nom qualifié ou non.  On  
+    commence par chercher le nom simple dans le scope le plus en haut 
+    de la pile. Si on ne le trouve pas, on continue à chercher dans 
+    les scopes inférieurs. Si on ne le trouve pas, on retourne None. *)
+
+let chercher_nom = fun env -> fun (id : quaIdentifiant) ->
     match List.rev id with
     | [] -> None
     | [x] -> find_ligne env x                                  (* nom simple *)

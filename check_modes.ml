@@ -1,10 +1,10 @@
 open Ast
 open Environnement
 
-(* Vérification des modes (Q4).
+(* ON traite  ici la question 4 : la  vérification des modes ).
 
-   Règle retenue : lire un nom demande le côté "in", l'écrire demande le
-   côté "out".
+    lire un nom demande le côté "in", l'écrire demande le
+   côté "out" , on en deduit ce tableau
 
      mode du paramètre   lecture   écriture
      in (ou sans mode)     oui       non
@@ -15,7 +15,7 @@ open Environnement
    lit seulement (cela couvre aussi true, false et la variable d'une boucle
    for, enregistrée comme Constant dans l'environnement).
 
-   Nos choix pour les appels de sous-programmes :
+   quelques choix  : 
    - passer un nom à un paramètre out ou in out revient à l'affecter :
      P(C) est refusé si C est une constante ou un paramètre in ;
    - un paramètre out ou in out doit recevoir un nom, pas une expression :
@@ -26,21 +26,21 @@ open Environnement
    check_scope qui la signale, on ne la répète pas.
 *)
 
-(* Affiche l'erreur et renvoie false, pour écrire : test || erreur "..." *)
+
 let erreur = fun msg ->
     prerr_endline ("Erreur de mode : " ^ msg);
     false
 
 let nom_en_texte = fun (id : quaIdentifiant) -> String.concat "." id
 
-(* Peut-on LIRE ce nom ? Seul un paramètre out seul l'interdit. *)
+(* on verifie si l'on peut lire un nom. Seul un paramètre out seul l'interdit. *)
 let check_lecture = fun env -> fun (id : quaIdentifiant) ->
     match chercher_nom env id with
     | Some (Parametre (Out, _)) ->
         erreur (nom_en_texte id ^ " est un parametre out : on ne peut pas le lire")
     | _ -> true
 
-(* Peut-on ECRIRE dans ce nom ? Il faut une variable, ou un paramètre out
+(* on verifie si l'on peut ecrire dans un nom, il faut une variable, ou un paramètre out
    ou in out. *)
 let check_ecriture = fun env -> fun (id : quaIdentifiant) ->
     match chercher_nom env id with
@@ -54,19 +54,19 @@ let check_ecriture = fun env -> fun (id : quaIdentifiant) ->
     | Some _ ->
         erreur (nom_en_texte id ^ " n'est pas une variable : on ne peut pas l'affecter")
 
-(* La liste des modes, un par nom : (a, b : in Integer; c : out Boolean)
-   donne [In; In; Out], dans l'ordre des arguments d'un appel. *)
+(* on récupère  ici  la listes des modes qui  correspondent aux paramètres. *)
 let modes_params = fun (params : parametre list) ->
     List.concat_map (fun (noms, m, _) -> List.map (fun _ -> m) noms) params
 
-(* Les modes du sous-programme appelé ; [] s'il est inconnu (erreur de
-   portée) ou si ce n'est pas un sous-programme (conversion de type). *)
+
+   (* on récupère les modes des éléments appelés du sous-programme appelé. *)
 let modes_appel = fun env -> fun (id : quaIdentifiant) ->
     match chercher_nom env id with
     | Some (Procedure params) -> modes_params params
     | Some (Fonction (params, _)) -> modes_params params
     | _ -> []
-
+(*ON fait  un peu comme  dans check_scope ,  il  y a  juste  les tests 
+qu'on effectue qui  changent par rapport à check_scope. *)
 let rec check_expression = fun env -> fun expr ->
     match expr with
     | Constante _ -> true
@@ -75,9 +75,7 @@ let rec check_expression = fun env -> fun expr ->
     | BinOp (e1, _, e2) -> check_expression env e1 && check_expression env e2
     | CastorCall (id, args) -> check_arguments env (modes_appel env id) args
 
-(* Chaque argument est vérifié selon le mode du paramètre qui lui correspond.
-   Un argument sans paramètre (put, newline, conversion) est considéré comme
-   lu, comme un paramètre in. *)
+(* Chaque argument est vérifié selon le mode du paramètre qui lui correspond.*)
 and check_arguments = fun env -> fun modes -> fun args ->
     match args, modes with
     | [], _ -> true
@@ -113,10 +111,14 @@ let rec check_instruction = fun env -> fun (_, instr) ->  (* les étiquettes ne 
     match instr with
     | Null -> true
     | Goto _ -> true
+    (* on  fait  des tests  aussi  bien sur  l'identifiant que sur l'expression *)
     | Affect (id, expr) -> check_ecriture env id && check_expression env expr
     | ProcCall (id, args) -> check_arguments env (modes_appel env id) args
     | Exit (_, cond) -> check_option env cond
     | Return e_opt -> check_option env e_opt
+    (*les boucles, comme  dasn  check_scope , etant  donne que  les boucles 
+        sont des scope  plus  locale à eux, on  cree un nouvel environnement pour chaque boucle 
+        et on  l'utilise pour vérifier les instructions de la boucle *)
     | BSimple (nom, instrs) ->
         List.for_all (check_instruction (env_de_boucle env nom)) instrs
     | BWhile (nom, expr, instrs) ->
@@ -147,13 +149,16 @@ let rec check_instruction = fun env -> fun (_, instr) ->  (* les étiquettes ne 
             && List.for_all (check_instruction env) instrs
         ) cases
 
+        (*on ajoute les paramètres à l'environnement *)
 let ajouter_params = fun env -> fun (params : parametre list) ->
     List.fold_left
         (fun e (noms, mode, t) ->
             List.fold_left (fun e2 n -> add_ligne e2 (n, Parametre (mode, t))) e noms)
         env params
 
-(* Renvoie (valide, nouvel environnement), comme dans check_scope *)
+(* on  check  maintenenant  les  déclarations  
+on  s'adapte à chaque  constructeur de declaratino
+*)
 let rec check_declaration = fun env -> fun decl ->
     match decl with
     | DObjet (ids, is_const, type_opt, expr_opt) ->
@@ -168,8 +173,8 @@ let rec check_declaration = fun env -> fun decl ->
          add_ligne env (id, Type (TypeIdent [id])))
     | DStype (id, t) -> (check_type env t, add_ligne env (id, SousType t))
     | DRenommage (ids, t, cible) ->
-        (* r reçoit le genre de sa cible : renommer une constante donne une
-           constante, que l'on ne pourra donc pas affecter par r *)
+        (* renommer une constante donne une
+           constante, que l'on ne pourra donc pas affecter*)
         (match chercher_nom env cible with
          | Some genre ->
              (check_type env t, List.fold_left (fun e id -> add_ligne e (id, genre)) env ids)
@@ -177,11 +182,13 @@ let rec check_declaration = fun env -> fun decl ->
     | DSpecification spec -> (true, ajouter_spec env spec)
     | DDefinition def -> check_definition env def
 
-and ajouter_spec = fun env -> fun spec ->
+(*appelée au niveau  de  Dspecification , elle ajoute les spécifications au niveau de l'environnement *)
+    and ajouter_spec = fun env -> fun spec ->
     match spec with
     | SProcedure (nom, params) -> add_ligne env (nom, Procedure params)
     | SFunction (nom, params, retour) -> add_ligne env (nom, Fonction (params, retour))
 
+    (*liée a  check_declaration, elle verifie  le volet de verification  des definition *)
 and check_definition = fun env -> fun ((spec, decls, instrs) : definition) ->
     let env_ext = ajouter_spec env spec in
     let (nom, params) = (match spec with
@@ -197,6 +204,7 @@ and check_definition = fun env -> fun ((spec, decls, instrs) : definition) ->
     let instrs_valides = List.for_all (check_instruction env_decls) instrs in
     (decls_valides && instrs_valides, env_ext)
 
-(* Point d'entrée (Q4) *)
+(* Point d'entrée pour  la verificaion des modes *)
 let check_modes = fun (f : file) ->
-    fst (check_definition envrmt f)
+    fst (check_definition envrmt f) (*on a  comme  retour une paire (valide, nouvel environnement) et  
+    fst  permet  de  récupérer  le  premier  élément  de  la  paire ,  donc  le  résultat  de  la  vérification *)
