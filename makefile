@@ -1,22 +1,24 @@
 # Compilateur et outils
-OCAMLC = ocamlc
+# -I src : les fichiers compilés (.cmi, .cmo) sont cherchés dans src/
+SRC = src
+OCAMLC = ocamlc -I $(SRC)
 OCAMLLEX = ocamllex
 OCAMLYACC = ocamlyacc
 RM = rm -f
 
-# Nom de l'exécutable généré (tu peux le renommer si besoin)
+# Nom de l'exécutable généré (créé à la racine du projet)
 EXEC = little_ada
 
 # Liste des fichiers objets dans l'ordre strict de compilation (édition des liens)
-OBJS = ast.cmo \
-       environnement.cmo \
-       parser.cmo \
-       lexer.cmo \
-       print_consts.cmo \
-       check_modes.cmo \
-       check_scope.cmo \
-       check_types.cmo \
-       main.cmo
+OBJS = $(SRC)/ast.cmo \
+       $(SRC)/environnement.cmo \
+       $(SRC)/parser.cmo \
+       $(SRC)/lexer.cmo \
+       $(SRC)/print_consts.cmo \
+       $(SRC)/check_modes.cmo \
+       $(SRC)/check_scope.cmo \
+       $(SRC)/check_types.cmo \
+       $(SRC)/main.cmo
 
 # Cible par défaut (lancée avec `make`)
 all: $(EXEC)
@@ -26,59 +28,69 @@ $(EXEC): $(OBJS)
 	$(OCAMLC) -o $(EXEC) $(OBJS)
 
 # Génération du parser (crée parser.ml et parser.mli)
-parser.ml parser.mli: parser.mly ast.cmo
-	$(OCAMLYACC) parser.mly
+$(SRC)/parser.ml $(SRC)/parser.mli: $(SRC)/parser.mly $(SRC)/ast.cmo
+	$(OCAMLYACC) $(SRC)/parser.mly
 
 # Génération du lexer (crée lexer.ml)
-lexer.ml: lexer.mll
-	$(OCAMLLEX) lexer.mll
+$(SRC)/lexer.ml: $(SRC)/lexer.mll
+	$(OCAMLLEX) $(SRC)/lexer.mll
 
 # Compilation des interfaces (.mli -> .cmi)
-parser.cmi: parser.mli ast.cmo
-	$(OCAMLC) -c parser.mli
+$(SRC)/parser.cmi: $(SRC)/parser.mli $(SRC)/ast.cmo
+	$(OCAMLC) -c $(SRC)/parser.mli
 
-print_consts.cmi: print_consts.mli ast.cmo
-	$(OCAMLC) -c print_consts.mli
+$(SRC)/print_consts.cmi: $(SRC)/print_consts.mli $(SRC)/ast.cmo
+	$(OCAMLC) -c $(SRC)/print_consts.mli
 
-check_modes.cmi: check_modes.mli ast.cmo
-	$(OCAMLC) -c check_modes.mli
+$(SRC)/check_modes.cmi: $(SRC)/check_modes.mli $(SRC)/ast.cmo $(SRC)/environnement.cmo
+	$(OCAMLC) -c $(SRC)/check_modes.mli
 
-check_scope.cmi: check_scope.mli ast.cmo environnement.cmo
-	$(OCAMLC) -c check_scope.mli
+$(SRC)/check_scope.cmi: $(SRC)/check_scope.mli $(SRC)/ast.cmo $(SRC)/environnement.cmo
+	$(OCAMLC) -c $(SRC)/check_scope.mli
 
-check_types.cmi: check_types.mli ast.cmo environnement.cmo
-	$(OCAMLC) -c check_types.mli
+$(SRC)/check_types.cmi: $(SRC)/check_types.mli $(SRC)/ast.cmo $(SRC)/environnement.cmo
+	$(OCAMLC) -c $(SRC)/check_types.mli
 
 # Compilation des implémentations (.ml -> .cmo)
-ast.cmo: ast.ml
-	$(OCAMLC) -c ast.ml
+$(SRC)/ast.cmo: $(SRC)/ast.ml
+	$(OCAMLC) -c $(SRC)/ast.ml
 
-environnement.cmo: environnement.ml ast.cmo
-	$(OCAMLC) -c environnement.ml
+$(SRC)/environnement.cmo: $(SRC)/environnement.ml $(SRC)/ast.cmo
+	$(OCAMLC) -c $(SRC)/environnement.ml
 
-parser.cmo: parser.ml parser.cmi ast.cmo
-	$(OCAMLC) -c parser.ml
+$(SRC)/parser.cmo: $(SRC)/parser.ml $(SRC)/parser.cmi $(SRC)/ast.cmo
+	$(OCAMLC) -c $(SRC)/parser.ml
 
-lexer.cmo: lexer.ml parser.cmi
-	$(OCAMLC) -c lexer.ml
+$(SRC)/lexer.cmo: $(SRC)/lexer.ml $(SRC)/parser.cmi
+	$(OCAMLC) -c $(SRC)/lexer.ml
 
-print_consts.cmo: print_consts.ml print_consts.cmi ast.cmo
-	$(OCAMLC) -c print_consts.ml
+$(SRC)/print_consts.cmo: $(SRC)/print_consts.ml $(SRC)/print_consts.cmi $(SRC)/ast.cmo
+	$(OCAMLC) -c $(SRC)/print_consts.ml
 
-check_modes.cmo: check_modes.ml check_modes.cmi ast.cmo
-	$(OCAMLC) -c check_modes.ml
+$(SRC)/check_modes.cmo: $(SRC)/check_modes.ml $(SRC)/check_modes.cmi $(SRC)/ast.cmo $(SRC)/environnement.cmo
+	$(OCAMLC) -c $(SRC)/check_modes.ml
 
-check_scope.cmo: check_scope.ml check_scope.cmi ast.cmo environnement.cmo
-	$(OCAMLC) -c check_scope.ml
+$(SRC)/check_scope.cmo: $(SRC)/check_scope.ml $(SRC)/check_scope.cmi $(SRC)/ast.cmo $(SRC)/environnement.cmo
+	$(OCAMLC) -c $(SRC)/check_scope.ml
 
-check_types.cmo: check_types.ml check_types.cmi ast.cmo environnement.cmo
-	$(OCAMLC) -c check_types.ml
+$(SRC)/check_types.cmo: $(SRC)/check_types.ml $(SRC)/check_types.cmi $(SRC)/ast.cmo $(SRC)/environnement.cmo
+	$(OCAMLC) -c $(SRC)/check_types.ml
 
-main.cmo: main.ml ast.cmo parser.cmo lexer.cmo print_consts.cmo check_modes.cmo check_scope.cmo check_types.cmo
-	$(OCAMLC) -c main.ml
+$(SRC)/main.cmo: $(SRC)/main.ml $(SRC)/ast.cmo $(SRC)/parser.cmo $(SRC)/lexer.cmo $(SRC)/print_consts.cmo $(SRC)/check_modes.cmo $(SRC)/check_scope.cmo $(SRC)/check_types.cmo
+	$(OCAMLC) -c $(SRC)/main.ml
+
+# Tests : les exemples du prof (tests/exemples/OK et KO)
+test: $(EXEC)
+	bash tests/run_tests.sh
+
+# Tests du module Environnement
+test_env: $(SRC)/ast.cmo $(SRC)/environnement.cmo tests/test_environnement.ml
+	$(OCAMLC) -o test_env $(SRC)/ast.cmo $(SRC)/environnement.cmo tests/test_environnement.ml
+	./test_env
 
 # Nettoyage des fichiers générés
 clean:
-	$(RM) *.cmo *.cmi parser.ml parser.mli lexer.ml $(EXEC)
+	$(RM) $(SRC)/*.cmo $(SRC)/*.cmi $(SRC)/parser.ml $(SRC)/parser.mli $(SRC)/lexer.ml $(EXEC)
+	$(RM) tests/*.cmo tests/*.cmi test_env
 
-.PHONY: all clean
+.PHONY: all clean test test_env

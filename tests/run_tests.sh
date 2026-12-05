@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 
+# On se place à la racine du projet, d'où qu'on lance le script
+cd "$(dirname "$0")/.." || exit 1
+
 PROG="./little_ada"
-DIR_OK="projet_little_Ada/OK"
-DIR_KO="projet_little_Ada/KO"
+DIR_OK="tests/exemples/OK"
+DIR_KO="tests/exemples/KO"
 
 # Vérification de l'existence de l'exécutable
 if [[ ! -x "$PROG" ]]; then

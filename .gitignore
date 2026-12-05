@@ -8,3 +8,12 @@ _build/
 test_env
 *_avant_*.ml
 .vscode/
+
+# fichiers générés par make
+little_ada
+src/parser.ml
+src/parser.mli
+src/lexer.ml
+
+# anciennes versions, gardées en local seulement
+anciens/

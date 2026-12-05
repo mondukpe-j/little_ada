@@ -3,9 +3,8 @@
     Scénario : l'exemple Main / Child2 / Child2_1 du sujet (Q5),
     où le nom x est déclaré à trois niveaux différents.
 
-    Compilation et exécution :
-      ocamlc ast.ml environnement.ml test_environnement.ml -o test_env
-      ./test_env
+    Compilation et exécution (depuis la racine du projet) :
+      make test_env
 *)
 
 open Ast
