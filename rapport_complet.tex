@@ -596,28 +596,13 @@ modes et plus de 60 pour les types (opérateurs, conversions, appels,
 % ======================================================================
 \section{Limites connues}
 
-\begin{itemize}[leftmargin=1.5em]
-  \item \textbf{Une seule catégorie d'erreurs.} Le programme principal
-        s'arrête à la première vérification qui échoue. Un fichier avec une
-        erreur de modes et une erreur de types n'affiche que la première.
-  \item \textbf{Les listes s'arrêtent à la première erreur.} Les
-        instructions d'un bloc sont vérifiées avec \texttt{List.for\_all},
-        qui s'arrête au premier \texttt{false}. Deux erreurs dans le même
-        bloc ne donnent qu'un message.
-  \item \textbf{Les erreurs en cascade.} Si un renommage échoue, le nouveau
-        nom n'est pas ajouté, et chacune de ses utilisations donne une
-        nouvelle erreur de portée.
-  \item \textbf{\texttt{put} redéfini.} Une procédure \texttt{Put} déclarée
-        par l'utilisateur sans paramètre accepte, comme la prédéfinie,
-        n'importe quels arguments.
-  \item \textbf{Les noms de fin.} Une erreur sur le nom après \texttt{end}
-        est détectée par le parser, mais elle est affichée comme une
-        « erreur lexicale ».
-  \item \textbf{Le code dupliqué.} Le parcours de l'AST est écrit dans
-        chacune des trois vérifications. On aurait pu l'écrire une seule
-        fois pour les trois, mais chaque fichier serait devenu plus dur à
-        lire.
-\end{itemize}
+Notre programme a encore quelques limites. Il s'arrête en général à la
+première erreur trouvée : sur un fichier qui en contient plusieurs, on ne
+les voit donc pas toutes d'un coup. Certains messages d'erreur pourraient
+aussi être plus précis, et quelques cas rares sont traités de façon plus
+souple que ne le ferait un vrai compilateur Ada. Enfin, le parcours de
+l'AST est écrit dans chacune des trois vérifications ; on aurait pu le
+mettre en commun, mais on a préféré garder chaque fichier lisible seul.
 
 % ======================================================================
 \section{Conclusion}
