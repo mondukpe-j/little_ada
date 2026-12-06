@@ -1,0 +1,636 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=2.2cm]{geometry}
+\usepackage[french]{babel}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\definecolor{primary}{HTML}{1B365D}
+\definecolor{secondary}{HTML}{2B6CB0}
+\definecolor{lightbg}{HTML}{F4F6F9}
+\definecolor{bordergray}{HTML}{CBD5E1}
+\definecolor{codekw}{HTML}{1E40AF}
+\definecolor{codecom}{HTML}{475569}
+\definecolor{codestr}{HTML}{0F766E}
+
+\lstdefinelanguage{OCaml}{
+  keywords={type, of, let, rec, in, match, with, fun, function, if, then, else, begin, end, and, open, try, true, false, when},
+  sensitive=true,
+  comment=[n]{(*}{*)},
+  string=[b]"
+}
+
+\lstset{
+  language=OCaml,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecom}\itshape,
+  stringstyle=\color{codestr},
+  backgroundcolor=\color{lightbg},
+  frame=single,
+  rulecolor=\color{bordergray},
+  breaklines=true,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=0.5em,
+  xrightmargin=0.5em
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  urlcolor=secondary
+}
+
+\begin{document}
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\large\textsc{École Nationale Supérieure d'Informatique pour l'Industrie et l'Entreprise (ensIIE)}\par}
+
+    \vspace{0.4cm}
+    {\normalsize Module : Assembleur -- Compilation \quad|\quad Semestre 3 (2026--2027)\par}
+
+    \vspace{2.5cm}
+
+    \rule{\textwidth}{1.5pt}\\[0.6cm]
+
+    {\Huge\bfseries\color{primary} Rapport de Projet : Analyseurs syntaxique et sémantique pour Little Ada\par}
+
+    \rule{\textwidth}{1.5pt}
+
+    \vspace{1.5cm}
+
+    {\large\textbf{Réalisé par :}\par}
+    \vspace{0.5cm}
+
+    {\large ASSOGBA Jean-Marie\par}
+    \vspace{0.2cm}
+    {\large BARRO Mouhamed Lamine\par}
+
+    \vfill
+
+    {\normalsize Décembre 2026\par}
+
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ======================================================================
+\section{Introduction}
+
+Le but du projet est d'écrire, en OCaml, les analyseurs syntaxique et
+sémantique de \textbf{Little Ada}, une petite partie du langage Ada.
+
+Notre programme \texttt{little\_ada} prend en entrée un fichier Little Ada et :
+\begin{enumerate}[leftmargin=1.5em]
+  \item découpe le texte en mots (\texttt{lexer.mll}) ;
+  \item construit l'arbre de syntaxe abstraite, l'AST (\texttt{parser.mly}) ;
+  \item affiche toutes les constantes du programme (\texttt{print\_consts.ml}) ;
+  \item vérifie les modes, la portée des noms et les types, avec un
+        fichier pour chaque vérification.
+\end{enumerate}
+
+Le programme renvoie le code \texttt{0} si le fichier est correct, et \texttt{1} sinon.
+
+\subsection{Organisation du projet}
+
+\begin{table}[htbp]
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\textwidth}{l X}
+    \toprule
+    \textbf{Fichier} & \textbf{Rôle} \\
+    \midrule
+    \texttt{src/ast.ml} & les types de l'AST \\
+    \texttt{src/lexer.mll} & l'analyseur lexical (\texttt{ocamllex}) \\
+    \texttt{src/parser.mly} & l'analyseur syntaxique (\texttt{ocamlyacc}) \\
+    \texttt{src/print\_consts.ml} & l'affichage des constantes \\
+    \texttt{src/environnement.ml} & l'environnement, commun aux trois vérifications \\
+    \texttt{src/check\_modes.ml} & la vérification des modes \\
+    \texttt{src/check\_scope.ml} & la vérification de la portée \\
+    \texttt{src/check\_types.ml} & la vérification des types \\
+    \texttt{src/main.ml} & le programme principal \\
+    \texttt{tests/run\_tests.sh} & lance le programme sur tous les exemples \\
+    \texttt{tests/test\_environnement.ml} & tests du module \texttt{Environnement} \\
+    \texttt{tests/exemples/} & les exemples fournis (\texttt{OK} et \texttt{KO}) \\
+    \texttt{makefile} & la compilation et les tests \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Les fichiers du projet}
+\end{table}
+
+Chaque vérification a son propre fichier, avec un fichier d'interface
+(\texttt{.mli}) qui ne montre que la fonction principale
+(par exemple \texttt{val check\_types : Ast.file -> bool}).
+
+\subsection{Compilation et utilisation}
+
+Le projet a été testé avec OCaml 5.4.0 et 5.5.2.
+
+\begin{lstlisting}[language={}]
+make                      # compile, cree l'executable little_ada
+./little_ada fichier.ada  # analyse un fichier
+make test                 # lance tous les exemples fournis
+make test_env             # lance les tests de l'environnement
+make clean                # supprime les fichiers generes
+\end{lstlisting}
+
+Les constantes sont affichées sur la sortie standard. Les erreurs et les
+avertissements sont affichés sur la sortie d'erreur.
+
+\subsection{Répartition du travail}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Mouhamed Lamine BARRO} : l'analyseur lexical, l'analyseur
+        syntaxique, l'affichage des constantes, le programme principal, le
+        \texttt{makefile} et le script de tests.
+  \item \textbf{Jean-Marie ASSOGBA} : l'AST, l'environnement, les trois
+        vérifications sémantiques (modes, portée, types) et leurs tests.
+\end{itemize}
+
+% ======================================================================
+\section{L'arbre de syntaxe abstraite (\texttt{ast.ml})}
+
+L'AST garde la structure du programme, ses valeurs et ses noms. On oublie
+tout ce qui sert seulement à la lecture du texte : les points-virgules,
+les parenthèses, les underscores dans les nombres et la casse.
+
+\subsection{Les choix principaux}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Les noms.} La casse ne compte pas en Little Ada, donc tous
+        les noms sont mis en minuscules dès le lexer. Un nom est une chaîne
+        (\texttt{identifiant = string}). Un nom qualifié comme
+        \texttt{Main.Child2.X} est une liste de noms
+        (\texttt{quaIdentifiant = identifiant list}).
+  \item \textbf{Les constantes.} Les nombres sont calculés dès le lexer. On
+        garde trois cas : \texttt{Entier of int}, \texttt{Flottant of float}
+        et \texttt{Chaine of string}. Un nombre est un entier s'il n'a ni
+        point, ni exposant négatif.
+  \item \textbf{Les opérateurs.} Les 18 opérateurs binaires sont regroupés
+        dans un seul type \texttt{binoprt}, et les 3 opérateurs unaires
+        (\texttt{-}, \texttt{abs}, \texttt{not}) dans \texttt{unoprt}. Comme
+        ça, une expression binaire est un seul cas
+        \texttt{BinOp of expression * binoprt * expression}, au lieu d'un
+        cas par opérateur.
+  \item \textbf{Appel ou conversion.} \texttt{T(e)} peut être un appel de
+        fonction ou une conversion de type. Le parser ne peut pas savoir
+        lequel, car ça dépend de ce que \texttt{T} désigne. On a donc un
+        seul cas, \texttt{CastorCall} (« cast or call »), et c'est
+        \texttt{check\_types} qui décide.
+  \item \textbf{Les instructions.} Une instruction est une paire
+        \texttt{(étiquettes, instruction)}. Les instructions et les blocs
+        se contiennent les uns les autres, donc les types \texttt{coreinstr}
+        et \texttt{instruction} sont définis ensemble avec \texttt{and}.
+        C'est pareil pour \texttt{declaration}, \texttt{specification} et
+        \texttt{definition}, à cause des sous-programmes imbriqués.
+  \item \textbf{Ce qu'on ne garde pas.} Le nom répété après \texttt{end}
+        (\texttt{end Main;}) est vérifié par le parser, puis oublié. Le mode
+        \texttt{in} écrit ou non donne le même AST.
+\end{itemize}
+
+\begin{lstlisting}[caption={Extrait de \texttt{ast.ml}}]
+type expression =
+    | Constante of constante
+    | Ident of quaIdentifiant
+    | UnaOp of unoprt * expression
+    | BinOp of expression * binoprt * expression
+    | CastorCall of quaIdentifiant * expression list
+
+type file = definition
+\end{lstlisting}
+
+% ======================================================================
+\section{Les analyses lexicale et syntaxique}
+
+\subsection{L'analyseur lexical (\texttt{lexer.mll})}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Noms et mots-clés.} L'expression régulière d'un nom oblige
+        à commencer par une lettre, interdit deux underscores de suite et un
+        underscore à la fin. Le nom est mis en minuscules, puis comparé aux
+        34 mots-clés.
+  \item \textbf{Commentaires.} Tout ce qui suit \texttt{--} jusqu'à la fin
+        de la ligne est ignoré. Chaque retour à la ligne est compté, pour
+        donner la ligne et la colonne dans les messages d'erreur.
+  \item \textbf{Nombres.} Le lexer reconnaît les nombres décimaux et les
+        nombres en base 2 à 16 (\texttt{b\#...\#}), avec un exposant
+        éventuel. Il vérifie que chaque chiffre est plus petit que la base,
+        puis calcule la valeur.
+  \item \textbf{Chaînes.} Un \texttt{""} à l'intérieur d'une chaîne devient
+        un seul \texttt{"}.
+\end{itemize}
+
+\subsection{L'analyseur syntaxique (\texttt{parser.mly})}
+
+La grammaire est acceptée par \texttt{ocamlyacc} \textbf{sans aucun conflit}.
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Les priorités.} On n'utilise pas les directives
+        \texttt{\%left} ou \texttt{\%right}. Les expressions sont découpées
+        en niveaux, du plus prioritaire au moins prioritaire :
+        \texttt{**}, \texttt{-}, \texttt{not}, \texttt{abs} ;
+        puis \texttt{*}, \texttt{/}, \texttt{mod}, \texttt{rem} ;
+        puis \texttt{+}, \texttt{-} ;
+        puis les comparaisons ;
+        puis \texttt{and}, \texttt{or}, \texttt{xor}, \texttt{and then},
+        \texttt{or else}.
+  \item \textbf{L'associativité.} Seuls \texttt{+ - * / mod rem} se lisent
+        de gauche à droite sans parenthèses : \texttt{a - b - c} se lit
+        \texttt{(a - b) - c}. Pour les autres, comme \texttt{**}, il faut des parenthèses :
+        \texttt{2**3**4} est refusé.
+  \item \textbf{Noms simples et qualifiés.} Pour éviter un conflit, un nom
+        qualifié contient toujours au moins un point.
+  \item \textbf{Les noms de fin.} Le nom après \texttt{end} (procédure,
+        fonction, boucle nommée) est facultatif, mais s'il est écrit, il
+        doit être le même qu'au début. Le parser le vérifie et s'arrête
+        avec une erreur sinon.
+\end{enumerate}
+
+% ======================================================================
+\section{L'affichage des constantes (\texttt{print\_consts.ml})}
+
+On parcourt tout l'AST dans l'ordre du texte : les déclarations (y compris
+les bornes des types et les sous-programmes imbriqués), puis les
+instructions (conditions, choix des \texttt{case}, en-têtes de boucles,
+arguments des appels). Chaque constante est affichée sur une ligne. Les
+flottants sont affichés avec le format \texttt{\%g}.
+
+% ======================================================================
+\section{L'environnement (\texttt{environnement.ml})}
+
+L'idée ici est d'avoir une seule structure pour savoir, à chaque endroit du
+programme, quels noms existent et ce qu'ils désignent. Les trois
+vérifications l'utilisent.
+
+\subsection{Le genre d'un nom}
+
+À chaque nom, on associe un \textbf{genre}, qui dit ce qu'il est :
+
+\begin{lstlisting}
+type genre =
+    | Variable of type_ option
+    | Constant of type_ option
+    | Type of type_
+    | Fonction of parametre list * quaIdentifiant
+    | Procedure of parametre list
+    | Parametre of mode * quaIdentifiant
+    | SousType of type_
+    | Etiquette
+    | Boucle
+\end{lstlisting}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Le genre garde ce dont les vérifications ont besoin : le type d'une
+        variable, le mode d'un paramètre, les paramètres d'une procédure
+        (pour vérifier les appels), le type d'origine d'un sous-type.
+  \item On a appelé le genre \texttt{Constant} et pas \texttt{Constante},
+        car \texttt{Constante} existe déjà dans l'AST.
+  \item \textbf{Renommage.} Pour \texttt{r : T renames x}, on enregistre
+        \texttt{r} avec \textbf{le même genre que} \texttt{x}. Ainsi, si
+        \texttt{x} est une constante, \texttt{r} en est une aussi, et
+        \texttt{r := 1} est refusé.
+  \item \textbf{Étiquettes.} Une étiquette et une variable ne peuvent pas
+        avoir le même nom : \texttt{<<x>>} et une variable \texttt{x} dans
+        le même bloc désignent le même nom.
+\end{itemize}
+
+\subsection{Une pile de niveaux}
+
+Un environnement est une pile de niveaux. Chaque niveau contient les noms
+déclarés dans un bloc, et le nom du sous-programme à qui il appartient
+(son propriétaire) :
+
+\begin{lstlisting}
+type scope = {
+    proprietaire : identifiant;
+    entrees : (identifiant * genre) list;
+}
+type environnement = scope list
+\end{lstlisting}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{La base.} Le premier niveau contient les noms prédéfinis :
+        les types \texttt{integer}, \texttt{float}, \texttt{boolean},
+        \texttt{character}, les constantes \texttt{true} et \texttt{false},
+        et les procédures \texttt{put} et \texttt{newline}. Les exemples
+        fournis utilisent aussi \texttt{Put\_Line} et \texttt{New\_Line},
+        donc on les a ajoutées.
+  \item \textbf{Entrer dans un bloc.} Quand on entre dans un sous-programme,
+        on empile un niveau vide dont le propriétaire est son nom
+        (\texttt{push\_scope}). Une boucle nommée ou une boucle \texttt{for}
+        empile aussi un niveau, mais sans propriétaire (\texttt{""}).
+  \item \textbf{Sortir d'un bloc.} On ne modifie jamais un environnement :
+        chaque ajout en crée un nouveau. Pour sortir d'un
+        bloc, il suffit donc de reprendre l'environnement d'avant.
+  \item \textbf{Chercher un nom simple} (\texttt{find\_ligne}). On cherche
+        du haut de la pile vers le bas. Le premier trouvé est le bon : un
+        nom déclaré dans un bloc intérieur cache celui de l'extérieur.
+  \item \textbf{Chercher un nom qualifié} (\texttt{chercher\_nom}). Pour
+        \texttt{Main.Child2.X}, on cherche le niveau dont le propriétaire
+        est \texttt{child2}, posé sur celui de \texttt{main}, et on cherche
+        \texttt{x} \textbf{seulement} dans ce niveau. Depuis
+        \texttt{Child2\_1}, \texttt{Main.Child2.X} trouve le \texttt{X} de
+        \texttt{Child2}, et \texttt{Main.Child1.X} échoue, car
+        \texttt{Child1} n'est pas dans la chaîne des blocs ouverts.
+\end{itemize}
+
+% ======================================================================
+\section{Les vérifications sémantiques}
+
+\subsection{Ce qui est commun aux trois vérifications}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Chaque vérification renvoie un \texttt{bool} : \texttt{true} si
+        tout va bien. Quand elle trouve une erreur, elle affiche un message
+        sur la sortie d'erreur et continue.
+  \item Les fonctions s'écrivent souvent \texttt{test || erreur "..."} :
+        \texttt{erreur} affiche le message et renvoie \texttt{false}.
+  \item Une déclaration renvoie une paire \texttt{(valide, nouvel
+        environnement)}. Les déclarations d'un bloc sont enchaînées avec
+        \texttt{List.fold\_left}, pour que chacune voie seulement celles
+        d'avant.
+  \item Un nom non déclaré est signalé \textbf{seulement} par
+        \texttt{check\_scope}. Les deux autres l'ignorent, pour ne pas
+        afficher la même erreur trois fois.
+  \item On a choisi un fichier par vérification. Le parcours de l'AST est
+        donc écrit trois fois, mais chaque fichier se lit seul.
+\end{itemize}
+
+\subsection{Les modes (\texttt{check\_modes.ml})}
+
+La règle de base : \textbf{lire} un nom demande le côté \texttt{in},
+\textbf{l'écrire} demande le côté \texttt{out}.
+
+\begin{table}[htbp]
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{l c c}
+    \toprule
+    \textbf{Nom} & \textbf{Lecture} & \textbf{Écriture} \\
+    \midrule
+    variable & oui & oui \\
+    constante (dont \texttt{true}, \texttt{false}) & oui & non \\
+    variable d'une boucle \texttt{for} & oui & non \\
+    paramètre \texttt{in} (ou sans mode) & oui & non \\
+    paramètre \texttt{out} & non & oui \\
+    paramètre \texttt{in out} & oui & oui \\
+    \bottomrule
+  \end{tabular}
+  \caption{Lecture et écriture selon le genre du nom}
+\end{table}
+
+\noindent Nos choix :
+\begin{itemize}[leftmargin=1.5em]
+  \item La variable d'une boucle \texttt{for} est enregistrée comme une
+        constante : on ne peut pas l'affecter dans la boucle.
+  \item Passer un nom à un paramètre \texttt{out} ou \texttt{in out}, c'est
+        l'affecter. \texttt{P(C)} est donc refusé si \texttt{C} est une
+        constante ou un paramètre \texttt{in}.
+  \item Un paramètre \texttt{out} ou \texttt{in out} doit recevoir un nom,
+        pas une expression : \texttt{P(x + 1)} est refusé, car on ne sait
+        pas dans quoi écrire.
+  \item \texttt{put} et \texttt{newline} acceptent n'importe quels
+        arguments : on les considère tous comme lus (mode \texttt{in}).
+        \texttt{Put(Y)} est donc refusé si \texttt{Y} est un paramètre
+        \texttt{out}.
+\end{itemize}
+
+\subsection{La portée (\texttt{check\_scope.ml})}
+
+On vérifie que chaque nom utilisé est déclaré et visible à cet endroit.
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Un sous-programme} est vérifié en 5 étapes :
+        \begin{enumerate}
+          \item on ajoute son nom dans le bloc extérieur (il peut donc
+                s'appeler lui-même, et les déclarations suivantes le voient) ;
+          \item on empile un niveau à son nom et on y ajoute les paramètres ;
+          \item on ajoute les déclarations une par une ;
+          \item on ajoute toutes les étiquettes du corps ;
+          \item on vérifie les instructions.
+        \end{enumerate}
+  \item \textbf{Les étiquettes} sont toutes ajoutées \textbf{avant} les
+        instructions (étape 4), car un \texttt{goto} peut viser une étiquette
+        placée plus bas. La fonction \texttt{etiquettes\_de} les cherche
+        aussi dans les blocs \texttt{if}, \texttt{case} et les boucles.
+        \texttt{goto x} n'est accepté que si \texttt{x} est une étiquette.
+  \item \textbf{Les boucles nommées.} Le nom d'une boucle est ajouté avec le
+        genre \texttt{Boucle}, visible seulement dans son corps.
+        \texttt{exit x} n'est accepté que si \texttt{x} est une boucle qui
+        nous contient.
+  \item \textbf{La boucle \texttt{for}.} Les bornes sont vérifiées
+        \textbf{avant} d'ajouter la variable de boucle : dans
+        \texttt{for i in 1..i}, le second \texttt{i} n'est pas la variable
+        de boucle.
+  \item \textbf{Les messages} donnent le sous-programme où l'erreur a été
+        trouvée, par exemple :
+        \texttt{Erreur de portee (dans main) : y n'est pas declare ou n'est
+        pas visible ici}.
+\end{itemize}
+
+\subsection{Les types (\texttt{check\_types.ml})}
+
+L'idée est de calculer le type de chaque expression, puis de regarder s'il
+est compatible avec le type attendu.
+
+\subsubsection{Le type calculé}
+
+\begin{lstlisting}
+type type_calcule =
+    | TNom of identifiant   (* un type nomme, ramene a son type d'origine *)
+    | TEntierLit            (* un litteral entier : 5, -3, 2**7 *)
+    | TChaine               (* un litteral chaine : "abc" *)
+    | TInconnu              (* erreur deja signalee, ou nom non declare *)
+\end{lstlisting}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \texttt{TEntierLit} sépare un entier écrit en dur d'une variable
+        entière. \texttt{5} n'a pas encore de type précis et s'adapte, alors
+        qu'une variable \texttt{X : Integer} a le type \texttt{TNom "integer"}.
+  \item \texttt{TInconnu} est accepté partout. Ça évite d'afficher dix
+        erreurs à cause d'une seule.
+  \item Un sous-type est ramené à son type d'origine : pour
+        \texttt{subtype Petit is Integer range 0..10}, une variable de type
+        \texttt{Petit} a le type \texttt{TNom "integer"}. On peut donc
+        mélanger \texttt{Petit} et \texttt{Integer} sans conversion.
+\end{itemize}
+
+\subsubsection{Nos choix}
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Pas de conversion implicite.} Prenons
+        \texttt{type Ascii is range 0..127}, avec \texttt{A : Ascii} et
+        \texttt{X : Integer}. Alors
+        \texttt{A := X} est refusé. Par contre, un littéral comme
+        \texttt{5} va avec \texttt{Integer} et avec tous les types déclarés
+        avec \texttt{range}. Sinon, presque aucun programme ne passerait.
+  \item \textbf{Constante sans type.} \texttt{C : constant := 1} prend le
+        type de son expression, ici un littéral entier.
+  \item \textbf{Chaînes.} Le sujet ne prédéfinit pas de type chaîne. Une
+        chaîne (\texttt{"abc"}) n'est acceptée qu'en argument de
+        \texttt{put} : \texttt{X : Integer := "abc"} est refusé.
+  \item \textbf{Conversions.} \texttt{T(e)} est accepté entre types
+        numériques (\texttt{Integer}, \texttt{Float}, types \texttt{range}),
+        et refusé depuis ou vers \texttt{Boolean}.
+  \item \textbf{Opérateurs}, avec les règles d'Ada :
+        \begin{center}
+        \renewcommand{\arraystretch}{1.15}
+        \begin{tabular}{l l}
+          \toprule
+          \textbf{Opérateur} & \textbf{Règle} \\
+          \midrule
+          \texttt{+ - * /} & deux nombres du même type, résultat de ce type \\
+          \texttt{mod rem} & deux entiers du même type \\
+          \texttt{**} & un nombre à gauche, un \texttt{Integer} à droite \\
+          \texttt{= /= < > <= >=} & deux valeurs du même type, résultat \texttt{Boolean} \\
+          \texttt{and or xor and then or else not} & des \texttt{Boolean} \\
+          \texttt{-} et \texttt{abs} (unaires) & un nombre \\
+          \bottomrule
+        \end{tabular}
+        \end{center}
+  \item \textbf{Le reste.} Les conditions (\texttt{if}, \texttt{elsif},
+        \texttt{while}, \texttt{exit when}) doivent être des
+        \texttt{Boolean}. \texttt{return e} doit avoir le type de retour de
+        la fonction. Les arguments d'un appel doivent avoir le type des
+        paramètres, et être en bon nombre. Les choix d'un \texttt{case}
+        doivent avoir le type de l'expression testée.
+  \item \textbf{Boucles \texttt{for} et \texttt{case}.} Le type doit être
+        discret (entier, \texttt{Boolean} ou \texttt{Character}) : pas de
+        \texttt{Float}. Dans \texttt{for i in 1..10}, \texttt{i} est un
+        \texttt{Integer}, comme en Ada.
+\end{enumerate}
+
+\subsubsection{Les avertissements de domaine}
+
+Sortir d'un domaine n'est pas une erreur : on affiche un avertissement, et
+le programme reste accepté. On ne connaît pas la valeur des variables
+avant l'exécution, donc on n'avertit que quand tout est écrit en dur.
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Calculer ce qui est écrit en dur.} La fonction
+        \texttt{valeur\_litterale} calcule une expression faite seulement de
+        nombres entiers et d'opérations : \texttt{10 - 4} donne 6,
+        \texttt{2**7} donne 128. Dès qu'il y a un nom, on ne dit rien. Le
+        \texttt{mod} suit la règle d'Ada (le résultat a le signe de la
+        droite), et une division par 0 ne fait pas planter l'analyse.
+  \item \textbf{Une valeur hors du domaine} :
+        \texttt{C : Integer range 4..5 := 10 - 4} donne
+        \texttt{la valeur 6 est hors du domaine 4..5}.
+  \item \textbf{Un domaine vide} : \texttt{range 10..1} donne
+        \texttt{le domaine 10..1 est vide}.
+  \item \textbf{Deux domaines sans valeur commune.} Avec
+        \texttt{A : Integer range 0..1} et \texttt{B : Integer range 2..3},
+        on ne connaît pas la valeur de \texttt{B}, mais on sait qu'elle ne
+        rentrera jamais dans \texttt{A}. \texttt{A := B} donne donc un
+        avertissement. On n'avertit que quand l'erreur est \textbf{sûre}
+        (domaines disjoints) : avec \texttt{B} dans \texttt{0..10} et
+        \texttt{A} dans \texttt{0..5}, on ne dit rien, car ça peut marcher.
+\end{itemize}
+
+% ======================================================================
+\section{Le programme principal (\texttt{main.ml})}
+
+\texttt{main.ml} lit le fichier donné en argument, lance le lexer et le
+parser, affiche les constantes, puis lance les vérifications dans cet
+ordre : modes, portée, types.
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Une erreur lexicale ou syntaxique arrête le programme avec un
+        message et le numéro de ligne.
+  \item Dès qu'une vérification échoue, le programme s'arrête avec le code
+        \texttt{1}, sans lancer les suivantes. Les messages détaillés de
+        cette vérification ont déjà été affichés sur la sortie d'erreur.
+  \item Si tout est correct, le code de retour est \texttt{0}. Un
+        avertissement seul ne change pas le code de retour.
+\end{itemize}
+
+% ======================================================================
+\section{Les tests}
+
+\subsection{Les exemples fournis}
+
+\texttt{make test} lance le programme sur tous les fichiers de
+\texttt{tests/exemples}. Un fichier de \texttt{OK} doit donner le code
+\texttt{0}, un fichier de \texttt{KO} le code \texttt{1}.
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Résultat : 83 fichiers sur 84 se comportent comme
+        attendu.} Tous les fichiers \texttt{KO} sont refusés (erreurs
+        lexicales, syntaxiques, de modes, de portée et de types).
+  \item Le seul échec est \texttt{OK/RANGE.ADA}, qui commence par
+        \texttt{procedure Range is}. Or \texttt{range} est un mot réservé
+        en Ada, et notre parser refuse donc ce nom. Sur une copie du
+        fichier où la procédure porte un autre nom, nos deux avertissements
+        attendus sortent bien :
+\begin{lstlisting}[language={}]
+Avertissement : la valeur 6 est hors du domaine 4..5
+Avertissement : aucune valeur de b (2..3) ne rentre dans le domaine 0..1
+\end{lstlisting}
+\end{itemize}
+
+\subsection{Les tests de l'environnement}
+
+\texttt{make test\_env} lance \texttt{tests/test\_environnement.ml}. Il
+reprend l'exemple du sujet où \texttt{x} est déclaré à trois niveaux
+(\texttt{Main}, \texttt{Child2}, \texttt{Child2\_1}), et vérifie qu'on
+trouve à chaque fois le bon \texttt{x}, en entrant puis en sortant des
+blocs.
+
+Pendant le développement, on a aussi testé chaque vérification sur de
+petits AST écrits à la main : environ 40 cas pour la portée, 20 pour les
+modes et plus de 60 pour les types (opérateurs, conversions, appels,
+\texttt{return}, \texttt{case}, avertissements).
+
+% ======================================================================
+\section{Limites connues}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Une seule catégorie d'erreurs.} Le programme principal
+        s'arrête à la première vérification qui échoue. Un fichier avec une
+        erreur de modes et une erreur de types n'affiche que la première.
+  \item \textbf{Les listes s'arrêtent à la première erreur.} Les
+        instructions d'un bloc sont vérifiées avec \texttt{List.for\_all},
+        qui s'arrête au premier \texttt{false}. Deux erreurs dans le même
+        bloc ne donnent qu'un message.
+  \item \textbf{Les erreurs en cascade.} Si un renommage échoue, le nouveau
+        nom n'est pas ajouté, et chacune de ses utilisations donne une
+        nouvelle erreur de portée.
+  \item \textbf{\texttt{put} redéfini.} Une procédure \texttt{Put} déclarée
+        par l'utilisateur sans paramètre accepte, comme la prédéfinie,
+        n'importe quels arguments.
+  \item \textbf{Les noms de fin.} Une erreur sur le nom après \texttt{end}
+        est détectée par le parser, mais elle est affichée comme une
+        « erreur lexicale ».
+  \item \textbf{Le code dupliqué.} Le parcours de l'AST est écrit dans
+        chacune des trois vérifications. On aurait pu l'écrire une seule
+        fois pour les trois, mais chaque fichier serait devenu plus dur à
+        lire.
+\end{itemize}
+
+% ======================================================================
+\section{Conclusion}
+
+Le projet nous a fait passer par toutes les étapes de l'analyse d'un
+programme : le découpage en mots, une grammaire sans conflit, un AST
+qui ne garde que l'utile, un environnement qui gère les blocs imbriqués
+et les noms qualifiés, et trois vérifications sémantiques.
+
+Le plus gros travail a été de prendre les bonnes décisions là où le sujet
+laisse le choix : le genre d'un nom renommé, les étiquettes, les arguments
+passés à un paramètre \texttt{out}, les littéraux et les avertissements de
+domaine. Chacune de ces décisions est décrite dans ce rapport et rappelée
+en commentaire en haut des fichiers concernés.
+
+\end{document}
